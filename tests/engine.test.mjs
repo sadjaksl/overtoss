@@ -319,3 +319,58 @@ test('瞬发体感首半波积分免疫急停回刹反向力，且防回手冷�
 
   ctrl.stop();
 });
+
+test('手机内扣动作（带轻微手腕侧偏）稳锁中列 2/5/8，慢速翻转不误触发', async () => {
+  const W = 390;
+  const H = 560;
+
+  // 1. 手机内扣（主要沿 Y/Z 平面发力 + 高 beta 俯仰角速度，同时故意带一点手腕侧偏 impX = 0.24）
+  const inwardDirX = computePlanarFlickDirX({
+    impX: 0.24,
+    impY: 0.48,
+    impZ: 0.72,
+    gyroSum: 1.4,
+    gyroPitchAbs: 14.0,
+    mirrorX: false
+  });
+  const midCenterHit = mapPlanarFlickToGridTarget({ width: W, height: H, dirX: inwardDirX, forceNorm: 0.50 });
+  assert.equal(midCenterHit.cell, 5, `Inward curl with mild hand drift should stay in center cell 5, got ${midCenterHit.cell} (dirX=${inwardDirX})`);
+
+  // 2. 端平慢速翻转手机（linearMag 仅 1.1，beta 仅 95 deg/s）绝不能误触发
+  const fired = [];
+  const ctrl = new MotionTossController({ onToss: (evt) => fired.push(evt) });
+  ctrl.active = true;
+  ctrl._handleMotion({ acceleration: { x: 0.3, y: 0.8, z: 0.7 }, rotationRate: { alpha: 10, beta: 95, gamma: 5 } });
+  await new Promise((r) => setTimeout(r, 95));
+  assert.equal(fired.length, 0, 'Slow phone tilt must NOT trigger motion toss');
+
+  // 3. 轻度手机内扣 -> 稳触发并落入 8 号格（正下）
+  ctrl._handleMotion({ acceleration: { x: 1.5, y: 4.5, z: 6.2 }, rotationRate: { alpha: 15, beta: 235, gamma: 10 } });
+  ctrl._handleMotion({ acceleration: { x: 1.8, y: 4.8, z: 6.5 }, rotationRate: { alpha: 12, beta: 250, gamma: 8 } });
+  await new Promise((r) => setTimeout(r, 95));
+  assert.equal(fired.length, 1, 'Gentle inward curl should trigger cleanly');
+  const gentleCenterHit = mapPlanarFlickToGridTarget({ width: W, height: H, dirX: fired[0].dirX, forceNorm: fired[0].forceNorm });
+  assert.equal(gentleCenterHit.cell, 8, `Gentle inward curl should hit cell 8 (bottom-center), got ${gentleCenterHit.cell} (dirX=${fired[0].dirX}, force=${fired[0].forceNorm})`);
+
+  // 4. 大力手机内扣（模拟冷却结束后）-> 稳落入 2 号格（正上）
+  ctrl.cooldownUntil = 0;
+  ctrl._armed = true;
+  ctrl._handleMotion({ acceleration: { x: -3.2, y: 11.0, z: 16.5 }, rotationRate: { alpha: -20, beta: 460, gamma: 15 } });
+  ctrl._handleMotion({ acceleration: { x: -2.8, y: 12.2, z: 18.0 }, rotationRate: { alpha: -18, beta: 480, gamma: 10 } });
+  await new Promise((r) => setTimeout(r, 95));
+  assert.equal(fired.length, 2);
+  const hardCenterHit = mapPlanarFlickToGridTarget({ width: W, height: H, dirX: fired[1].dirX, forceNorm: fired[1].forceNorm });
+  assert.equal(hardCenterHit.cell, 2, `Strong inward curl should hit cell 2 (top-center), got ${hardCenterHit.cell} (dirX=${fired[1].dirX}, force=${fired[1].forceNorm})`);
+
+  // 5. 依然保证刻意斜向右甩清晰落入右列（3 号格）
+  ctrl.cooldownUntil = 0;
+  ctrl._armed = true;
+  ctrl._handleMotion({ acceleration: { x: 16.0, y: 10.0, z: 2.0 }, rotationRate: { alpha: -160, beta: 40, gamma: 80 } });
+  ctrl._handleMotion({ acceleration: { x: 20.0, y: 12.0, z: 2.5 }, rotationRate: { alpha: -190, beta: 50, gamma: 95 } });
+  await new Promise((r) => setTimeout(r, 95));
+  assert.equal(fired.length, 3);
+  const hardRightHit = mapPlanarFlickToGridTarget({ width: W, height: H, dirX: fired[2].dirX, forceNorm: fired[2].forceNorm });
+  assert.equal(hardRightHit.cell, 3, `Deliberate right-up flick should still hit cell 3, got ${hardRightHit.cell} (dirX=${fired[2].dirX})`);
+
+  ctrl.stop();
+});

@@ -944,8 +944,8 @@ class OvertossApp {
         this.dom.gestureSub.textContent = '可把小窗拖到屏幕任意角落，此时触屏甩抛已自动暂停';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
-        this.dom.gestureTitle.textContent = '瞬发体感已启用 · 往 ↖左上 / ↑中 / ↗右上 一甩即发';
-        this.dom.gestureSub.textContent = '力度定上中下、位移方向定左中右（1~9 格），点 × 可藏框';
+        this.dom.gestureTitle.textContent = '瞬发体感已启用 · ↖左甩 / ↑内扣居中 / ↗右甩';
+        this.dom.gestureSub.textContent = '力度定上中下、位移与内扣定左中右（1~9 格），点 × 可藏框';
       } else {
         this.dom.gestureIcon.textContent = '↑';
         this.dom.gestureTitle.textContent = '向上滑动甩出剑玉 · 或轻点画布落印';

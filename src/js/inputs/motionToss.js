@@ -28,17 +28,38 @@ export function normalizeMotionForce(peakMag, threshold = SENSITIVITY_THRESHOLDS
 }
 
 /**
- * 根据首半波起手位移冲量 (impX, impY) 与陀螺仪水平转向分量，计算归一化水平方向 dirX ∈ [-1, 1]
+ * 根据首半波 3D 起手位移冲量 (impX, impY, impZ) 与陀螺仪水平/俯仰（手机内扣）分量，
+ * 计算归一化水平方向 dirX ∈ [-1, 1]：
+ * - 引入 Z 轴进入分母，避免直上/内扣时因 Y 较小而把轻微手腕侧偏放大成左右
+ * - 当绕横轴的“手机内扣”俯仰角速度 (gyroPitchAbs) 占主导且横向位移并不极端时，自动收拢稳锁中列
  */
-export function computePlanarFlickDirX({ impX = 0, impY = 0, gyroSum = 0, mirrorX = false }) {
-  const planarNorm = Math.max(0.06, Math.hypot(impX, impY));
-  const linearDirX = Math.max(-1, Math.min(1, impX / (planarNorm * 0.86)));
+export function computePlanarFlickDirX({
+  impX = 0,
+  impY = 0,
+  impZ = 0,
+  gyroSum = 0,
+  gyroPitchAbs = 0,
+  mirrorX = false
+}) {
+  const totalNorm = Math.max(0.08, Math.hypot(impX, impY, impZ));
+  const linearDirX = Math.max(-1, Math.min(1, impX / totalNorm));
 
-  const hasGyro = Math.abs(gyroSum) > 0.7;
-  const gyroDirX = Math.max(-1, Math.min(1, gyroSum / 14));
-  const blended = hasGyro
-    ? Math.max(-1, Math.min(1, linearDirX * 0.72 + gyroDirX * 0.28))
+  const absGyroHoriz = Math.abs(gyroSum);
+  const hasGyro = absGyroHoriz > 1.0;
+  const gyroDirX = Math.max(-1, Math.min(1, gyroSum / 16));
+  let blended = hasGyro
+    ? Math.max(-1, Math.min(1, linearDirX * 0.74 + gyroDirX * 0.26))
     : linearDirX;
+
+  // 手机内扣（俯仰角速度 beta 显著强于水平偏航/滚转）居中稳态收敛：
+  // 只要不是刻意大幅横甩（|linearDirX| < 0.58），自动滤除手腕内扣自带的轻微左右侧偏
+  const pitchRatio = gyroPitchAbs > 1.2
+    ? gyroPitchAbs / (gyroPitchAbs + absGyroHoriz + 1.2)
+    : 0;
+  if (pitchRatio > 0.54 && Math.abs(linearDirX) < 0.58) {
+    const damp = Math.max(0.28, 1 - (pitchRatio - 0.52) * 1.65);
+    blended *= damp;
+  }
 
   return mirrorX ? -blended : blended;
 }
@@ -133,7 +154,7 @@ export class MotionTossController {
     this._recentSamples = [];
     this._lastSampleTime = 0;
     window.addEventListener('devicemotion', this._boundHandler, { passive: true });
-    this.onStatus('端平手机往 ↖左上 / ↑中 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）');
+    this.onStatus('往 ↖左上 / ↑内扣或直上 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）');
 
     this._noDataTimer = setTimeout(() => {
       if (this.active && token === this._sessionToken && !this.hasEventData) {
@@ -181,7 +202,9 @@ export class MotionTossController {
     const dirX = computePlanarFlickDirX({
       impX: st.impX,
       impY: st.impY,
+      impZ: st.impZ,
       gyroSum: st.gyroSum,
+      gyroPitchAbs: st.gyroPitchAbs,
       mirrorX: this.mirrorX
     });
 
@@ -233,18 +256,26 @@ export class MotionTossController {
       : 0.016;
     this._lastSampleTime = now;
 
-    // 陀螺仪瞬时转向分量：手机平面内向右挥顶（绕 Z 轴顺时针 alpha < 0）或向右转屏（gamma > 0）记为正值
+    // 陀螺仪瞬时转向分量：
+    // - 水平左右挥甩：绕 Z 轴顺时针 (alpha < 0) 或向右转屏 (gamma > 0) 记为正值
+    // - 手机内扣（往中间抛）：绕手机横轴俯仰快扣 (|beta|)
     const rot = e.rotationRate || null;
     const rotAlpha = rot && Number.isFinite(rot.alpha) ? rot.alpha : 0;
+    const rotBeta = rot && Number.isFinite(rot.beta) ? rot.beta : 0;
     const rotGamma = rot && Number.isFinite(rot.gamma) ? rot.gamma : 0;
     const gyroRightRate = -rotAlpha * 0.65 + rotGamma * 0.35;
+    const gyroPitchRateAbs = Math.abs(rotBeta);
 
     this.hasEventData = true;
-    const mag = Math.hypot(lx, ly, lz);
+    const linearMag = Math.hypot(lx, ly, lz);
+    // 将干脆的“手机内扣”俯仰角速度适度折算进有效力度（慢速倾斜不会触发，手腕轻/中/重内扣平滑分层）
+    const pitchAssist = linearMag >= 2.2 ? linearMag * 0.72 + gyroPitchRateAbs * 0.024 : 0;
+    const mag = Math.max(linearMag, pitchAssist);
+
     const threshold = SENSITIVITY_THRESHOLDS[this.sensitivity] || SENSITIVITY_THRESHOLDS.medium;
     this.onGauge(Math.min(1, mag / (threshold * 2.1)));
 
-    const sample = { t: now, dt, lx, ly, lz, mag, gyroRightRate };
+    const sample = { t: now, dt, lx, ly, lz, mag, gyroRightRate, gyroPitchRateAbs };
 
     // 正在捕获本次瞬发抛动的 68ms 峰值与首半波位移方向
     if (this._peakState) {
@@ -256,12 +287,14 @@ export class MotionTossController {
       const elapsed = now - st.startAt;
       if (!st.lobeLocked) {
         const seedMag = Math.max(0.001, Math.hypot(st.seedX, st.seedY, st.seedZ));
-        const dot = (lx * st.seedX + ly * st.seedY + lz * st.seedZ) / (seedMag * Math.max(0.001, mag));
+        const dot = (lx * st.seedX + ly * st.seedY + lz * st.seedZ) / (seedMag * Math.max(0.001, linearMag));
         // 一旦加速度反向（急停回刹阶段，dot < -0.15），立即锁死位移方向不再污染
         if (elapsed <= 52 && dot >= -0.15) {
           st.impX += lx * dt;
           st.impY += ly * dt;
+          st.impZ += lz * dt;
           st.gyroSum += gyroRightRate * dt;
+          st.gyroPitchAbs += gyroPitchRateAbs * dt;
         } else {
           st.lobeLocked = true;
         }
@@ -303,14 +336,18 @@ export class MotionTossController {
 
       let impX = 0;
       let impY = 0;
+      let impZ = 0;
       let gyroSum = 0;
+      let gyroPitchAbs = 0;
       let seedX = 0;
       let seedY = 0;
       let seedZ = 0;
       for (const s of onsetSamples) {
         impX += s.lx * s.dt;
         impY += s.ly * s.dt;
+        impZ += s.lz * s.dt;
         gyroSum += s.gyroRightRate * s.dt;
+        gyroPitchAbs += s.gyroPitchRateAbs * s.dt;
         seedX += s.lx;
         seedY += s.ly;
         seedZ += s.lz;
@@ -321,7 +358,9 @@ export class MotionTossController {
         peakMag: mag,
         impX,
         impY,
+        impZ,
         gyroSum,
+        gyroPitchAbs,
         seedX: seedX || lx,
         seedY: seedY || ly,
         seedZ: seedZ || lz,

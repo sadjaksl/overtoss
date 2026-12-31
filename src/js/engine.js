@@ -56,7 +56,7 @@ export const GRID_CELL_LABELS = [
 
 /**
  * 瞬发平面甩抛 → 1~9 九宫格落点映射：
- * - dirX ∈ [-1, 1] 决定左/中/右三列（deadzone ±0.24 保证直上甩稳落中列 2/5/8）
+ * - dirX ∈ [-1, 1] 决定左/中/右三列（deadzone ±0.38 约 ±22° 舒适扇区，直上与手机内扣稳落中列 2/5/8）
  * - forceNorm ∈ [0, 1] 决定高度（轻力落 7/8/9 底行、中力落 4/5/6 中行、大力冲 1/2/3 顶行）
  */
 export function mapPlanarFlickToGridTarget({
@@ -70,7 +70,7 @@ export function mapPlanarFlickToGridTarget({
   const safeDirX = clamp(Number.isFinite(dirX) ? dirX : 0, -1, 1);
   const safeForce = clamp(Number.isFinite(forceNorm) ? forceNorm : 0.5, 0, 1);
 
-  const deadzone = 0.24;
+  const deadzone = 0.38;
   let col = 1; // 0=左, 1=中, 2=右
   if (safeDirX < -deadzone) col = 0;
   else if (safeDirX > deadzone) col = 2;
@@ -91,7 +91,7 @@ export function mapPlanarFlickToGridTarget({
     const excess = (Math.abs(safeDirX) - deadzone) / (1 - deadzone);
     subOffset = (excess - 0.5) * 0.10; // 越明显向右越靠近右边缘
   } else {
-    subOffset = safeDirX * 0.18;
+    subOffset = (safeDirX / deadzone) * 0.05;
   }
 
   const minX = width * 0.11;

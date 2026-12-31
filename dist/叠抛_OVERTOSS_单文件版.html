@@ -1506,7 +1506,7 @@ button {
               <button class="hud-seg-btn motion-sens-btn is-active" data-sens="medium" type="button">标准</button>
               <button class="hud-seg-btn motion-sens-btn" data-sens="high" type="button">灵敏</button>
             </div>
-            <p id="motionStatusText" class="hud-note">端平手机往 ↖左上 / ↑中 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）</p>
+            <p id="motionStatusText" class="hud-note">往 ↖左上 / ↑内扣或直上 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）</p>
             <button id="motionStopBtn" class="hud-stop-btn" type="button">停止体感 · 切回触屏</button>
           </aside>
         </div>
@@ -2239,7 +2239,7 @@ const GRID_CELL_LABELS = [
 
 /**
  * 瞬发平面甩抛 → 1~9 九宫格落点映射：
- * - dirX ∈ [-1, 1] 决定左/中/右三列（deadzone ±0.24 保证直上甩稳落中列 2/5/8）
+ * - dirX ∈ [-1, 1] 决定左/中/右三列（deadzone ±0.38 约 ±22° 舒适扇区，直上与手机内扣稳落中列 2/5/8）
  * - forceNorm ∈ [0, 1] 决定高度（轻力落 7/8/9 底行、中力落 4/5/6 中行、大力冲 1/2/3 顶行）
  */
 function mapPlanarFlickToGridTarget({
@@ -2253,7 +2253,7 @@ function mapPlanarFlickToGridTarget({
   const safeDirX = clamp(Number.isFinite(dirX) ? dirX : 0, -1, 1);
   const safeForce = clamp(Number.isFinite(forceNorm) ? forceNorm : 0.5, 0, 1);
 
-  const deadzone = 0.24;
+  const deadzone = 0.38;
   let col = 1; // 0=左, 1=中, 2=右
   if (safeDirX < -deadzone) col = 0;
   else if (safeDirX > deadzone) col = 2;
@@ -2274,7 +2274,7 @@ function mapPlanarFlickToGridTarget({
     const excess = (Math.abs(safeDirX) - deadzone) / (1 - deadzone);
     subOffset = (excess - 0.5) * 0.10; // 越明显向右越靠近右边缘
   } else {
-    subOffset = safeDirX * 0.18;
+    subOffset = (safeDirX / deadzone) * 0.05;
   }
 
   const minX = width * 0.11;
@@ -3950,17 +3950,38 @@ function normalizeMotionForce(peakMag, threshold = SENSITIVITY_THRESHOLDS.medium
 }
 
 /**
- * 根据首半波起手位移冲量 (impX, impY) 与陀螺仪水平转向分量，计算归一化水平方向 dirX ∈ [-1, 1]
+ * 根据首半波 3D 起手位移冲量 (impX, impY, impZ) 与陀螺仪水平/俯仰（手机内扣）分量，
+ * 计算归一化水平方向 dirX ∈ [-1, 1]：
+ * - 引入 Z 轴进入分母，避免直上/内扣时因 Y 较小而把轻微手腕侧偏放大成左右
+ * - 当绕横轴的“手机内扣”俯仰角速度 (gyroPitchAbs) 占主导且横向位移并不极端时，自动收拢稳锁中列
  */
-function computePlanarFlickDirX({ impX = 0, impY = 0, gyroSum = 0, mirrorX = false }) {
-  const planarNorm = Math.max(0.06, Math.hypot(impX, impY));
-  const linearDirX = Math.max(-1, Math.min(1, impX / (planarNorm * 0.86)));
+function computePlanarFlickDirX({
+  impX = 0,
+  impY = 0,
+  impZ = 0,
+  gyroSum = 0,
+  gyroPitchAbs = 0,
+  mirrorX = false
+}) {
+  const totalNorm = Math.max(0.08, Math.hypot(impX, impY, impZ));
+  const linearDirX = Math.max(-1, Math.min(1, impX / totalNorm));
 
-  const hasGyro = Math.abs(gyroSum) > 0.7;
-  const gyroDirX = Math.max(-1, Math.min(1, gyroSum / 14));
-  const blended = hasGyro
-    ? Math.max(-1, Math.min(1, linearDirX * 0.72 + gyroDirX * 0.28))
+  const absGyroHoriz = Math.abs(gyroSum);
+  const hasGyro = absGyroHoriz > 1.0;
+  const gyroDirX = Math.max(-1, Math.min(1, gyroSum / 16));
+  let blended = hasGyro
+    ? Math.max(-1, Math.min(1, linearDirX * 0.74 + gyroDirX * 0.26))
     : linearDirX;
+
+  // 手机内扣（俯仰角速度 beta 显著强于水平偏航/滚转）居中稳态收敛：
+  // 只要不是刻意大幅横甩（|linearDirX| < 0.58），自动滤除手腕内扣自带的轻微左右侧偏
+  const pitchRatio = gyroPitchAbs > 1.2
+    ? gyroPitchAbs / (gyroPitchAbs + absGyroHoriz + 1.2)
+    : 0;
+  if (pitchRatio > 0.54 && Math.abs(linearDirX) < 0.58) {
+    const damp = Math.max(0.28, 1 - (pitchRatio - 0.52) * 1.65);
+    blended *= damp;
+  }
 
   return mirrorX ? -blended : blended;
 }
@@ -4054,7 +4075,7 @@ class MotionTossController {
     this._recentSamples = [];
     this._lastSampleTime = 0;
     window.addEventListener('devicemotion', this._boundHandler, { passive: true });
-    this.onStatus('端平手机往 ↖左上 / ↑中 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）');
+    this.onStatus('往 ↖左上 / ↑内扣或直上 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）');
 
     this._noDataTimer = setTimeout(() => {
       if (this.active && token === this._sessionToken && !this.hasEventData) {
@@ -4102,7 +4123,9 @@ class MotionTossController {
     const dirX = computePlanarFlickDirX({
       impX: st.impX,
       impY: st.impY,
+      impZ: st.impZ,
       gyroSum: st.gyroSum,
+      gyroPitchAbs: st.gyroPitchAbs,
       mirrorX: this.mirrorX
     });
 
@@ -4154,18 +4177,26 @@ class MotionTossController {
       : 0.016;
     this._lastSampleTime = now;
 
-    // 陀螺仪瞬时转向分量：手机平面内向右挥顶（绕 Z 轴顺时针 alpha < 0）或向右转屏（gamma > 0）记为正值
+    // 陀螺仪瞬时转向分量：
+    // - 水平左右挥甩：绕 Z 轴顺时针 (alpha < 0) 或向右转屏 (gamma > 0) 记为正值
+    // - 手机内扣（往中间抛）：绕手机横轴俯仰快扣 (|beta|)
     const rot = e.rotationRate || null;
     const rotAlpha = rot && Number.isFinite(rot.alpha) ? rot.alpha : 0;
+    const rotBeta = rot && Number.isFinite(rot.beta) ? rot.beta : 0;
     const rotGamma = rot && Number.isFinite(rot.gamma) ? rot.gamma : 0;
     const gyroRightRate = -rotAlpha * 0.65 + rotGamma * 0.35;
+    const gyroPitchRateAbs = Math.abs(rotBeta);
 
     this.hasEventData = true;
-    const mag = Math.hypot(lx, ly, lz);
+    const linearMag = Math.hypot(lx, ly, lz);
+    // 将干脆的“手机内扣”俯仰角速度适度折算进有效力度（慢速倾斜不会触发，手腕轻/中/重内扣平滑分层）
+    const pitchAssist = linearMag >= 2.2 ? linearMag * 0.72 + gyroPitchRateAbs * 0.024 : 0;
+    const mag = Math.max(linearMag, pitchAssist);
+
     const threshold = SENSITIVITY_THRESHOLDS[this.sensitivity] || SENSITIVITY_THRESHOLDS.medium;
     this.onGauge(Math.min(1, mag / (threshold * 2.1)));
 
-    const sample = { t: now, dt, lx, ly, lz, mag, gyroRightRate };
+    const sample = { t: now, dt, lx, ly, lz, mag, gyroRightRate, gyroPitchRateAbs };
 
     // 正在捕获本次瞬发抛动的 68ms 峰值与首半波位移方向
     if (this._peakState) {
@@ -4177,12 +4208,14 @@ class MotionTossController {
       const elapsed = now - st.startAt;
       if (!st.lobeLocked) {
         const seedMag = Math.max(0.001, Math.hypot(st.seedX, st.seedY, st.seedZ));
-        const dot = (lx * st.seedX + ly * st.seedY + lz * st.seedZ) / (seedMag * Math.max(0.001, mag));
+        const dot = (lx * st.seedX + ly * st.seedY + lz * st.seedZ) / (seedMag * Math.max(0.001, linearMag));
         // 一旦加速度反向（急停回刹阶段，dot < -0.15），立即锁死位移方向不再污染
         if (elapsed <= 52 && dot >= -0.15) {
           st.impX += lx * dt;
           st.impY += ly * dt;
+          st.impZ += lz * dt;
           st.gyroSum += gyroRightRate * dt;
+          st.gyroPitchAbs += gyroPitchRateAbs * dt;
         } else {
           st.lobeLocked = true;
         }
@@ -4224,14 +4257,18 @@ class MotionTossController {
 
       let impX = 0;
       let impY = 0;
+      let impZ = 0;
       let gyroSum = 0;
+      let gyroPitchAbs = 0;
       let seedX = 0;
       let seedY = 0;
       let seedZ = 0;
       for (const s of onsetSamples) {
         impX += s.lx * s.dt;
         impY += s.ly * s.dt;
+        impZ += s.lz * s.dt;
         gyroSum += s.gyroRightRate * s.dt;
+        gyroPitchAbs += s.gyroPitchRateAbs * s.dt;
         seedX += s.lx;
         seedY += s.ly;
         seedZ += s.lz;
@@ -4242,7 +4279,9 @@ class MotionTossController {
         peakMag: mag,
         impX,
         impY,
+        impZ,
         gyroSum,
+        gyroPitchAbs,
         seedX: seedX || lx,
         seedY: seedY || ly,
         seedZ: seedZ || lz,
@@ -5860,8 +5899,8 @@ class OvertossApp {
         this.dom.gestureSub.textContent = '可把小窗拖到屏幕任意角落，此时触屏甩抛已自动暂停';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
-        this.dom.gestureTitle.textContent = '瞬发体感已启用 · 往 ↖左上 / ↑中 / ↗右上 一甩即发';
-        this.dom.gestureSub.textContent = '力度定上中下、位移方向定左中右（1~9 格），点 × 可藏框';
+        this.dom.gestureTitle.textContent = '瞬发体感已启用 · ↖左甩 / ↑内扣居中 / ↗右甩';
+        this.dom.gestureSub.textContent = '力度定上中下、位移与内扣定左中右（1~9 格），点 × 可藏框';
       } else {
         this.dom.gestureIcon.textContent = '↑';
         this.dom.gestureTitle.textContent = '向上滑动甩出剑玉 · 或轻点画布落印';
