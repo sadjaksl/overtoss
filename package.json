@@ -1,0 +1,14 @@
+{
+  "name": "overtoss-kendama-print",
+  "version": "1.0.0",
+  "description": "叠抛 OVERTOSS — 剑玉重力叠印 · 多人共创交互网页（移动端优先）",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-standalone.mjs",
+    "test": "node --test tests/engine.test.mjs",
+    "serve": "node scripts/dev-server.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

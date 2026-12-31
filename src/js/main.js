@@ -1,0 +1,823 @@
+/**
+ * 叠抛 OVERTOSS — 主应用交互与界面控制器
+ */
+
+import { KENDAMA_MAP, KENDAMAS } from './palette.js';
+import { OvertossEngine } from './engine.js';
+import { RisographRenderer } from './renderer.js';
+import { SoundEngine } from './audio.js';
+import { CameraTracker } from './inputs/cameraTracker.js';
+import { MotionTossController } from './inputs/motionToss.js';
+import { CoplaySimulator } from './inputs/coplaySimulator.js';
+import {
+  exportGalleryTicketDataUrl,
+  exportPrintCardDataUrl,
+  padEdition,
+  renderArchiveThumbnail
+} from './exporter.js';
+import { ArchiveStore } from './archive.js';
+
+function buildKendamaSvg(k) {
+  return `
+    <svg viewBox="0 0 36 44" fill="none" aria-hidden="true">
+      <path d="M18 22L18 39" stroke="${k.stemColor}" stroke-width="4.2" stroke-linecap="round"/>
+      <path d="M11 26.5C13.5 29 22.5 29 25 26.5" stroke="#C59E74" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="18" cy="14" r="11" fill="url(#ball_${k.id})"/>
+      <circle cx="14.5" cy="10.2" r="2.6" fill="rgba(255,255,255,0.45)"/>
+      <defs>
+        <radialGradient id="ball_${k.id}" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(14 10) rotate(48) scale(16)">
+          <stop stop-color="${k.ballLight}"/>
+          <stop offset="0.7" stop-color="${k.hex}"/>
+          <stop offset="1" stop-color="${k.ballDark}"/>
+        </radialGradient>
+      </defs>
+    </svg>
+  `;
+}
+
+function triggerHaptic(ms = 12) {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // 静默忽略不支持振动的设备
+    }
+  }
+}
+
+class OvertossApp {
+  constructor() {
+    this.dom = {
+      manualModeLabel: document.getElementById('manualModeLabel'),
+      modeManualBtn: document.getElementById('modeManualBtn'),
+      modeCameraBtn: document.getElementById('modeCameraBtn'),
+      modeMotionBtn: document.getElementById('modeMotionBtn'),
+      coplayBtn: document.getElementById('coplayBtn'),
+      soundBtn: document.getElementById('soundBtn'),
+      soundIcon: document.getElementById('soundIcon'),
+      archiveBtn: document.getElementById('archiveBtn'),
+      archiveCountBadge: document.getElementById('archiveCountBadge'),
+      resetBtn: document.getElementById('resetBtn'),
+      ticketBtn: document.getElementById('ticketBtn'),
+      mobileTicketBtn: document.getElementById('mobileTicketBtn'),
+
+      editionText: document.getElementById('editionText'),
+      playerModeText: document.getElementById('playerModeText'),
+      canvasHost: document.getElementById('canvasHost'),
+      printCanvas: document.getElementById('printCanvas'),
+      gestureHint: document.getElementById('gestureHint'),
+      statusToast: document.getElementById('statusToast'),
+      mixLegend: document.getElementById('mixLegend'),
+      kendamaDock: document.getElementById('kendamaDock'),
+
+      cameraHud: document.getElementById('cameraHud'),
+      camVideo: document.getElementById('camVideo'),
+      camOverlay: document.getElementById('camOverlay'),
+      camPreviewWrap: document.getElementById('camPreviewWrap'),
+      camFlipBtn: document.getElementById('camFlipBtn'),
+      camCloseBtn: document.getElementById('camCloseBtn'),
+      camModeMotionBtn: document.getElementById('camModeMotionBtn'),
+      camModeColorBtn: document.getElementById('camModeColorBtn'),
+      camColorSwatch: document.getElementById('camColorSwatch'),
+      camStatusText: document.getElementById('camStatusText'),
+
+      motionHud: document.getElementById('motionHud'),
+      motionCloseBtn: document.getElementById('motionCloseBtn'),
+      motionMeterFill: document.getElementById('motionMeterFill'),
+      motionStatusText: document.getElementById('motionStatusText'),
+
+      ticketModal: document.getElementById('ticketModal'),
+      ticketModalSub: document.getElementById('ticketModalSub'),
+      closeTicketModalBtn: document.getElementById('closeTicketModalBtn'),
+      fmtPrintBtn: document.getElementById('fmtPrintBtn'),
+      fmtTicketBtn: document.getElementById('fmtTicketBtn'),
+      ticketSheetAnim: document.getElementById('ticketSheetAnim'),
+      exportPreviewImg: document.getElementById('exportPreviewImg'),
+      downloadPngBtn: document.getElementById('downloadPngBtn'),
+      sharePngBtn: document.getElementById('sharePngBtn'),
+      newCanvasBtn: document.getElementById('newCanvasBtn'),
+
+      archiveModal: document.getElementById('archiveModal'),
+      archiveList: document.getElementById('archiveList'),
+      closeArchiveModalBtn: document.getElementById('closeArchiveModalBtn'),
+      closeArchiveFooterBtn: document.getElementById('closeArchiveFooterBtn'),
+      clearArchiveBtn: document.getElementById('clearArchiveBtn')
+    };
+
+    this.archive = new ArchiveStore();
+    this.sound = new SoundEngine();
+
+    this.heldColorId = KENDAMAS[0].id;
+    this.lastColorId = KENDAMAS[0].id;
+    this.activeInputMode = 'manual'; // 'manual' | 'camera' | 'motion'
+
+    this.engine = new OvertossEngine({
+      editionNumber: this.archive.getNextEditionNumber(),
+      onTossLaunched: (proj) => {
+        this.sound.playTossWhoosh(proj.energy);
+        this.dom.gestureHint.classList.add('is-faded');
+      },
+      onStampLanded: ({ stamp, primaryRecipe }) => {
+        this.sound.playStamp(stamp.colorId);
+        if (!primaryRecipe) {
+          this._renderMixLegend(this.engine.latestMix);
+        }
+      },
+      onOverlap: ({ stamp, other, recipe }) => {
+        this.sound.playOverlapChord(stamp.colorId, other.colorId);
+        triggerHaptic(18);
+        this._renderMixLegend(recipe);
+      }
+    });
+
+    this.renderer = new RisographRenderer(this.dom.printCanvas);
+
+    this.coplay = new CoplaySimulator({
+      engine: this.engine,
+      onSimulatedToss: () => {}
+    });
+
+    this.cameraTracker = new CameraTracker({
+      videoEl: this.dom.camVideo,
+      overlayCanvas: this.dom.camOverlay,
+      onToss: ({ normX, normY, vx, vy, energy }) => {
+        const colorId = this._ensureHeldColor();
+        const startX = normX * this.engine.width;
+        const startY = Math.min(this.engine.height * 0.92, Math.max(this.engine.height * 0.55, normY * this.engine.height));
+        const targetX = startX + vx * this.engine.width * 0.24;
+        const targetY = this.engine.height * (0.18 + (1 - energy) * 0.42);
+        this.engine.launchToss({
+          colorId,
+          startX,
+          startY,
+          targetX,
+          targetY,
+          energy,
+          source: 'camera'
+        });
+        triggerHaptic(15);
+      },
+      onStatus: (msg, isErr) => {
+        this.dom.camStatusText.textContent = msg;
+        if (isErr) this.showToast(msg, 3200);
+      }
+    });
+
+    this.motionController = new MotionTossController({
+      onToss: ({ tiltX, energy }) => {
+        const colorId = this._ensureHeldColor();
+        const w = this.engine.width;
+        const h = this.engine.height;
+        const targetX = w * (0.5 + tiltX * 0.34 + (Math.random() - 0.5) * 0.14);
+        const targetY = h * (0.18 + (1 - energy) * 0.46);
+        this.engine.launchToss({
+          colorId,
+          startX: w * 0.5,
+          startY: h * 0.94,
+          targetX,
+          targetY,
+          energy,
+          source: 'motion'
+        });
+        triggerHaptic(22);
+      },
+      onGauge: (ratio) => {
+        this.dom.motionMeterFill.style.width = `${Math.round(ratio * 100)}%`;
+      },
+      onStatus: (msg, isErr) => {
+        this.dom.motionStatusText.textContent = msg;
+        if (isErr) this.showToast(msg, 3000);
+      }
+    });
+
+    // 拖拽甩抛实时状态
+    this.drag = {
+      active: false,
+      pointerId: null,
+      colorId: this.heldColorId,
+      startX: 0,
+      startY: 0,
+      currentX: 0,
+      currentY: 0,
+      previewVx: 0,
+      previewVy: -680,
+      samples: []
+    };
+
+    // 当前出票弹窗状态
+    this.currentExportRecord = null;
+    this.currentExportFormat = 'print'; // 'print' | 'ticket'
+    this.currentExportDataUrl = '';
+    this._toastTimer = null;
+    this._lastRafTime = performance.now();
+
+    this._init();
+  }
+
+  _init() {
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    if (isTouch && this.dom.manualModeLabel) {
+      this.dom.manualModeLabel.textContent = '触屏甩抛';
+    }
+
+    this._buildKendamaDock();
+    this._bindEvents();
+    this._syncHeaderMeta();
+    this._syncArchiveBadge();
+    this._resizeCanvas();
+
+    window.addEventListener('resize', () => this._resizeCanvas());
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => this._resizeCanvas()).observe(this.dom.canvasHost);
+    }
+
+    this._startLoop();
+  }
+
+  _ensureHeldColor() {
+    if (!this.heldColorId) {
+      this.heldColorId = this.lastColorId || KENDAMAS[0].id;
+      this._renderDockState();
+    }
+    return this.heldColorId;
+  }
+
+  _buildKendamaDock() {
+    this.dom.kendamaDock.innerHTML = KENDAMAS.map((k) => `
+      <button class="kendama-card" type="button" data-color-id="${k.id}" style="--card-accent:${k.hex}">
+        <span class="kendama-svg-wrap">${buildKendamaSvg(k)}</span>
+        <span class="kendama-info">
+          <div class="kendama-name">${k.num} ${k.name}</div>
+          <div class="kendama-mood">${k.mood}</div>
+          <div class="kendama-state" data-state-label>点击拿起选色</div>
+        </span>
+      </button>
+    `).join('');
+    this._renderDockState();
+  }
+
+  _renderDockState() {
+    const cards = this.dom.kendamaDock.querySelectorAll('.kendama-card');
+    cards.forEach((card) => {
+      const id = card.dataset.colorId;
+      const isHeld = id === this.heldColorId;
+      card.classList.toggle('is-held', isHeld);
+      const label = card.querySelector('[data-state-label]');
+      if (label) {
+        label.textContent = isHeld ? '已拿起 · 点击放下' : '点击拿起选色';
+      }
+    });
+
+    if (this.heldColorId) {
+      this.cameraTracker.syncKendamaColor(this.heldColorId);
+      const k = KENDAMA_MAP[this.heldColorId];
+      if (k && this.dom.camColorSwatch) {
+        this.dom.camColorSwatch.style.background = k.hex;
+      }
+    }
+  }
+
+  _syncHeaderMeta() {
+    this.dom.editionText.textContent = `EDITION NO. ${padEdition(this.engine.editionNumber)}`;
+    this.dom.playerModeText.textContent = this.engine.playerModeLabel;
+    this.dom.playerModeText.classList.toggle('is-coop', this.coplay.active);
+  }
+
+  _syncArchiveBadge() {
+    const count = this.archive.list().length;
+    this.dom.archiveCountBadge.textContent = String(count);
+  }
+
+  _renderMixLegend(recipe) {
+    if (!recipe) {
+      if (this.engine.stamps.length === 0) {
+        this.dom.mixLegend.innerHTML = `
+          <span class="legend-placeholder">
+            <span class="legend-dot" style="background:#F28E70"></span>
+            <span>甩抛两支不同剑玉，让色彩在纸面交叠生色</span>
+          </span>
+        `;
+      }
+      return;
+    }
+
+    this.dom.mixLegend.innerHTML = `
+      <span class="legend-chip">
+        <span class="legend-dot" style="background:${recipe.fromA.hex}"></span>
+        <span>${recipe.fromA.name}</span>
+        <span class="legend-op">+</span>
+        <span class="legend-dot" style="background:${recipe.fromB.hex}"></span>
+        <span>${recipe.fromB.name}</span>
+        <span class="legend-op">→</span>
+        <span class="legend-dot" style="background:${recipe.swatch}"></span>
+        <span class="legend-result">${recipe.name} · ${recipe.mood}</span>
+      </span>
+    `;
+  }
+
+  showToast(message, duration = 2200) {
+    this.dom.statusToast.textContent = message;
+    this.dom.statusToast.classList.add('is-visible');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      this.dom.statusToast.classList.remove('is-visible');
+    }, duration);
+  }
+
+  _resizeCanvas() {
+    const rect = this.dom.canvasHost.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const w = Math.round(rect.width);
+    const h = Math.round(rect.height);
+    this.renderer.resize(w, h, window.devicePixelRatio || 1);
+    this.engine.resize(w, h);
+  }
+
+  _bindEvents() {
+    // 任意首次交互解锁 Web Audio
+    const unlockOnce = () => {
+      this.sound.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+
+    // 底部剑玉色卡点击：拿起/放下
+    this.dom.kendamaDock.addEventListener('click', (e) => {
+      const card = e.target.closest('.kendama-card');
+      if (!card) return;
+      const id = card.dataset.colorId;
+      if (this.heldColorId === id) {
+        this.heldColorId = null;
+        this.sound.playWoodClack(true);
+        this.showToast('已放下剑玉，点任一色卡再次拿起', 1500);
+      } else {
+        this.heldColorId = id;
+        this.lastColorId = id;
+        this.sound.playWoodClack(false);
+        triggerHaptic(10);
+      }
+      this._renderDockState();
+    });
+
+    // 交互模式按钮
+    this.dom.modeManualBtn.addEventListener('click', () => this._switchMode('manual'));
+    this.dom.modeCameraBtn.addEventListener('click', () => this._switchMode('camera'));
+    this.dom.modeMotionBtn.addEventListener('click', () => this._switchMode('motion'));
+
+    // 模拟多人同抛开关
+    this.dom.coplayBtn.addEventListener('click', () => {
+      if (this.coplay.active) {
+        this.coplay.stop();
+        this.dom.coplayBtn.classList.remove('is-coplay');
+        this.showToast('已切回单人独创模式', 1500);
+      } else {
+        this.coplay.start(this.heldColorId);
+        this.dom.coplayBtn.classList.add('is-coplay');
+        this.showToast('多人共创已开启：伙伴正与你同抛叠印', 2000);
+      }
+      this._syncHeaderMeta();
+    });
+
+    // 音效开关
+    this.dom.soundBtn.addEventListener('click', () => {
+      const next = !this.sound.enabled;
+      this.sound.setEnabled(next);
+      this.dom.soundBtn.classList.toggle('is-on', next);
+      this.dom.soundBtn.setAttribute('aria-pressed', String(next));
+      this.dom.soundIcon.textContent = next ? '🔊' : '🔇';
+      if (next) this.sound.playWoodClack(false);
+    });
+
+    // 重置画布
+    this.dom.resetBtn.addEventListener('click', () => {
+      this.engine.reset({ incrementEdition: false });
+      this.dom.gestureHint.classList.remove('is-faded');
+      this._renderMixLegend(null);
+      this.sound.playWoodClack(true);
+      this.showToast('已清空当前画纸', 1400);
+    });
+
+    // 放回剑玉 · 出票（桌面与手机双入口）
+    const handleIssueTicket = () => this._issueTicketFromLiveCanvas();
+    this.dom.ticketBtn.addEventListener('click', handleIssueTicket);
+    this.dom.mobileTicketBtn.addEventListener('click', handleIssueTicket);
+
+    // 档案柜
+    this.dom.archiveBtn.addEventListener('click', () => this._openArchiveModal());
+    this.dom.closeArchiveModalBtn.addEventListener('click', () => this._closeArchiveModal());
+    this.dom.closeArchiveFooterBtn.addEventListener('click', () => this._closeArchiveModal());
+    this.dom.clearArchiveBtn.addEventListener('click', () => {
+      if (this.archive.list().length === 0) return;
+      this.archive.clear();
+      this._syncArchiveBadge();
+      this._renderArchiveList();
+      this.showToast('已清空全部本地档案', 1600);
+    });
+
+    // 摄像头悬浮窗控制
+    this.dom.camCloseBtn.addEventListener('click', () => this._switchMode('manual'));
+    this.dom.camFlipBtn.addEventListener('click', async () => {
+      try {
+        const mode = await this.cameraTracker.toggleFacingMode();
+        this.showToast(mode === 'environment' ? '已切换至后置摄像头' : '已切换至前置摄像头', 1600);
+      } catch {
+        // 状态提示已在 tracker 回调处理
+      }
+    });
+    this.dom.camModeMotionBtn.addEventListener('click', () => {
+      this.cameraTracker.setMode('motion');
+      this.dom.camModeMotionBtn.classList.add('is-active');
+      this.dom.camModeColorBtn.classList.remove('is-active');
+    });
+    this.dom.camModeColorBtn.addEventListener('click', () => {
+      this.cameraTracker.setMode('color');
+      this.dom.camModeColorBtn.classList.add('is-active');
+      this.dom.camModeMotionBtn.classList.remove('is-active');
+    });
+    this.dom.camPreviewWrap.addEventListener('click', (e) => {
+      const rect = this.dom.camPreviewWrap.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      const sampledHex = this.cameraTracker.sampleColorAt(nx, ny);
+      if (sampledHex) {
+        this.dom.camColorSwatch.style.background = sampledHex;
+        this.dom.camModeColorBtn.classList.add('is-active');
+        this.dom.camModeMotionBtn.classList.remove('is-active');
+      }
+    });
+
+    // 手机体感悬浮窗控制
+    this.dom.motionCloseBtn.addEventListener('click', () => this._switchMode('manual'));
+    this.dom.motionHud.querySelectorAll('.motion-sens-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.motionController.setSensitivity(btn.dataset.sens);
+        this.dom.motionHud.querySelectorAll('.motion-sens-btn').forEach((b) => {
+          b.classList.toggle('is-active', b === btn);
+        });
+      });
+    });
+
+    // 出票弹窗交互
+    this.dom.closeTicketModalBtn.addEventListener('click', () => this._closeTicketModal());
+    this.dom.ticketModal.addEventListener('click', (e) => {
+      if (e.target === this.dom.ticketModal) this._closeTicketModal();
+    });
+    this.dom.archiveModal.addEventListener('click', (e) => {
+      if (e.target === this.dom.archiveModal) this._closeArchiveModal();
+    });
+
+    this.dom.fmtPrintBtn.addEventListener('click', () => this._setExportFormat('print'));
+    this.dom.fmtTicketBtn.addEventListener('click', () => this._setExportFormat('ticket'));
+    this.dom.downloadPngBtn.addEventListener('click', () => this._downloadCurrentExport());
+    this.dom.sharePngBtn.addEventListener('click', () => this._shareCurrentExport());
+    this.dom.newCanvasBtn.addEventListener('click', () => {
+      this._closeTicketModal();
+      this.engine.reset({ incrementEdition: false });
+      this.engine.editionNumber = this.archive.getNextEditionNumber();
+      this.dom.gestureHint.classList.remove('is-faded');
+      this._renderMixLegend(null);
+      this._syncHeaderMeta();
+      this.showToast(`已开启第 ${padEdition(this.engine.editionNumber)} 号新画幅`, 1800);
+    });
+
+    // 画布触屏 / 鼠标甩抛交互（彻底阻止手机下拉刷新）
+    this._bindCanvasPointerEvents();
+  }
+
+  _bindCanvasPointerEvents() {
+    const canvas = this.dom.printCanvas;
+    const toLocal = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
+    };
+
+    // 额外在 iOS / 微信里阻止画布区域的 touchmove 滚动
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+
+      const pos = toLocal(e);
+      const colorId = this._ensureHeldColor();
+      this.drag = {
+        active: true,
+        pointerId: e.pointerId,
+        colorId,
+        startX: pos.x,
+        startY: pos.y,
+        currentX: pos.x,
+        currentY: pos.y,
+        previewVx: 0,
+        previewVy: -680,
+        samples: [{ x: pos.x, y: pos.y, t: performance.now() }]
+      };
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.drag.active || e.pointerId !== this.drag.pointerId) return;
+      e.preventDefault();
+      const pos = toLocal(e);
+      const now = performance.now();
+      this.drag.currentX = pos.x;
+      this.drag.currentY = pos.y;
+      this.drag.samples.push({ x: pos.x, y: pos.y, t: now });
+
+      // 仅保留最近 130ms 轨迹点用于实时瞬时甩动速度估算
+      while (this.drag.samples.length > 2 && now - this.drag.samples[0].t > 130) {
+        this.drag.samples.shift();
+      }
+
+      const { vx, vy } = this._computeSwipeVelocity();
+      this.drag.previewVx = vx;
+      this.drag.previewVy = vy;
+    });
+
+    const finishDrag = (e) => {
+      if (!this.drag.active || e.pointerId !== this.drag.pointerId) return;
+      e.preventDefault();
+      const pos = toLocal(e);
+      const totalDist = Math.hypot(pos.x - this.drag.startX, pos.y - this.drag.startY);
+      const colorId = this.drag.colorId;
+
+      if (totalDist < 16) {
+        // 轻点画布：温和抛入点击落点，若点在已有图形上也顺带轻弹互动
+        this.engine.pokeAt(pos.x, pos.y);
+        this.engine.launchToss({
+          colorId,
+          startX: this.engine.width * 0.5,
+          startY: this.engine.height * 0.94,
+          targetX: pos.x,
+          targetY: pos.y,
+          energy: 0.52 + Math.random() * 0.22,
+          source: 'tap'
+        });
+      } else {
+        const { vx, vy, energy } = this._computeSwipeVelocity();
+        this.engine.launchToss({
+          colorId,
+          startX: this.drag.currentX,
+          startY: this.drag.currentY,
+          vx,
+          vy,
+          energy,
+          source: 'flick'
+        });
+      }
+
+      triggerHaptic(12);
+      this.drag.active = false;
+      this.drag.pointerId = null;
+    };
+
+    canvas.addEventListener('pointerup', finishDrag);
+    canvas.addEventListener('pointercancel', () => {
+      this.drag.active = false;
+      this.drag.pointerId = null;
+    });
+  }
+
+  _computeSwipeVelocity() {
+    const samples = this.drag.samples;
+    const first = samples[0] || { x: this.drag.startX, y: this.drag.startY, t: performance.now() - 50 };
+    const last = samples[samples.length - 1] || { x: this.drag.currentX, y: this.drag.currentY, t: performance.now() };
+    const dt = Math.max(0.025, (last.t - first.t) / 1000);
+
+    // 混合近期瞬时甩速与总位移方向，让手机短距离上滑也拥有顺手抛物手感
+    const instVx = (last.x - first.x) / dt;
+    const instVy = (last.y - first.y) / dt;
+    const overallDx = this.drag.currentX - this.drag.startX;
+    const overallDy = this.drag.currentY - this.drag.startY;
+
+    const vx = instVx * 0.55 + overallDx * 2.2;
+    const vy = instVy * 0.55 + overallDy * 2.2;
+    const speed = Math.hypot(vx, vy);
+    const energy = Math.max(0.32, Math.min(1.0, speed / 1200));
+    return { vx, vy, energy };
+  }
+
+  async _switchMode(mode) {
+    // 关闭先前硬件输入
+    if (this.activeInputMode === 'camera' && mode !== 'camera') {
+      this.cameraTracker.stop();
+      this.dom.cameraHud.classList.add('is-hidden');
+    }
+    if (this.activeInputMode === 'motion' && mode !== 'motion') {
+      this.motionController.stop();
+      this.dom.motionHud.classList.add('is-hidden');
+    }
+
+    if (mode === 'camera') {
+      if (this.activeInputMode === 'camera') {
+        this._switchMode('manual');
+        return;
+      }
+      this.dom.cameraHud.classList.remove('is-hidden');
+      this.dom.camStatusText.textContent = '正在申请摄像头权限…';
+      try {
+        await this.cameraTracker.start();
+        this.activeInputMode = 'camera';
+      } catch {
+        this.cameraTracker.stop();
+        this.dom.cameraHud.classList.add('is-hidden');
+        this.activeInputMode = 'manual';
+      }
+    } else if (mode === 'motion') {
+      if (this.activeInputMode === 'motion') {
+        this._switchMode('manual');
+        return;
+      }
+      this.dom.motionHud.classList.remove('is-hidden');
+      try {
+        await this.motionController.start();
+        this.activeInputMode = 'motion';
+      } catch {
+        this.motionController.stop();
+        this.dom.motionHud.classList.add('is-hidden');
+        this.activeInputMode = 'manual';
+      }
+    } else {
+      this.activeInputMode = 'manual';
+    }
+
+    this.dom.modeManualBtn.classList.toggle('is-active', this.activeInputMode === 'manual');
+    this.dom.modeCameraBtn.classList.toggle('is-active', this.activeInputMode === 'camera');
+    this.dom.modeMotionBtn.classList.toggle('is-active', this.activeInputMode === 'motion');
+  }
+
+  _issueTicketFromLiveCanvas() {
+    if (this.engine.stamps.length === 0) {
+      this.showToast('画纸还是空白的，先向上甩出几颗剑玉吧', 2000);
+      return;
+    }
+
+    // 放回剑玉动作感 + 出票音效
+    this.heldColorId = null;
+    this._renderDockState();
+    this.sound.playWoodClack(true);
+    setTimeout(() => this.sound.playTicketPrint(), 110);
+    triggerHaptic(24);
+
+    const artwork = this.engine.serializeArtwork();
+    const thumb = renderArchiveThumbnail(artwork);
+    const saved = this.archive.save(artwork, thumb);
+
+    // 期号同步递增供下一幅使用
+    this.engine.editionNumber = this.archive.getNextEditionNumber();
+    this._syncHeaderMeta();
+    this._syncArchiveBadge();
+
+    this._openTicketModal(saved);
+  }
+
+  _openTicketModal(record) {
+    this.currentExportRecord = record;
+    this.dom.ticketModalSub.textContent = `EDITION NO. ${padEdition(record.editionNumber)} · ${record.playerModeLabel || '1P SOLO'}`;
+    this.dom.ticketModal.classList.remove('is-hidden');
+
+    // 检查是否支持原生图片分享
+    const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+    this.dom.sharePngBtn.classList.toggle('is-hidden', !canShare);
+
+    this._setExportFormat(this.currentExportFormat, true);
+  }
+
+  _closeTicketModal() {
+    this.dom.ticketModal.classList.add('is-hidden');
+  }
+
+  _setExportFormat(format, animate = false) {
+    this.currentExportFormat = format === 'ticket' ? 'ticket' : 'print';
+    this.dom.fmtPrintBtn.classList.toggle('is-active', this.currentExportFormat === 'print');
+    this.dom.fmtPrintBtn.setAttribute('aria-selected', String(this.currentExportFormat === 'print'));
+    this.dom.fmtTicketBtn.classList.toggle('is-active', this.currentExportFormat === 'ticket');
+    this.dom.fmtTicketBtn.setAttribute('aria-selected', String(this.currentExportFormat === 'ticket'));
+
+    if (!this.currentExportRecord) return;
+    const art = this.currentExportRecord.artwork;
+    this.currentExportDataUrl = this.currentExportFormat === 'ticket'
+      ? exportGalleryTicketDataUrl(art, this.currentExportRecord.createdAt)
+      : exportPrintCardDataUrl(art);
+
+    this.dom.exportPreviewImg.src = this.currentExportDataUrl;
+
+    if (animate) {
+      this.dom.ticketSheetAnim.classList.remove('is-printing');
+      void this.dom.ticketSheetAnim.offsetWidth;
+      this.dom.ticketSheetAnim.classList.add('is-printing');
+    }
+  }
+
+  _downloadCurrentExport() {
+    if (!this.currentExportDataUrl || !this.currentExportRecord) return;
+    const num = padEdition(this.currentExportRecord.editionNumber);
+    const suffix = this.currentExportFormat === 'ticket' ? '展厅票根' : '版画卡';
+    const filename = `OVERTOSS_叠抛_NO${num}_${suffix}.png`;
+
+    const link = document.createElement('a');
+    link.href = this.currentExportDataUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    this.showToast('已开始下载高清 PNG（微信用户可直接长按图片保存）', 2400);
+  }
+
+  async _shareCurrentExport() {
+    if (!this.currentExportDataUrl || !this.currentExportRecord) return;
+    try {
+      const res = await fetch(this.currentExportDataUrl);
+      const blob = await res.blob();
+      const num = padEdition(this.currentExportRecord.editionNumber);
+      const file = new File([blob], `OVERTOSS_NO${num}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `叠抛 OVERTOSS · NO.${num}`,
+          text: 'We All Overlap · 独行原色，交叠生色',
+          files: [file]
+        });
+      } else {
+        this._downloadCurrentExport();
+      }
+    } catch {
+      // 用户取消分享时静默处理
+    }
+  }
+
+  _openArchiveModal() {
+    this._renderArchiveList();
+    this.dom.archiveModal.classList.remove('is-hidden');
+  }
+
+  _closeArchiveModal() {
+    this.dom.archiveModal.classList.add('is-hidden');
+  }
+
+  _renderArchiveList() {
+    const items = this.archive.list();
+    if (items.length === 0) {
+      this.dom.archiveList.innerHTML = `
+        <div class="archive-empty">
+          还没有保存过叠印作品～<br/>甩抛几颗剑玉后，点击「放回剑玉 · 出票」即可收藏到这里。
+        </div>
+      `;
+      return;
+    }
+
+    this.dom.archiveList.innerHTML = items.map((item) => `
+      <article class="archive-item" data-record-id="${item.id}">
+        <img class="archive-thumb" src="${item.thumbnail}" alt="NO.${padEdition(item.editionNumber)}" />
+        <div class="archive-meta">
+          <span>NO.${padEdition(item.editionNumber)}</span>
+          <span>${item.playerModeLabel || '1P SOLO'}</span>
+        </div>
+        <div class="archive-mix">
+          <span class="legend-dot" style="background:${item.topMixSwatch}"></span>
+          <span>${item.topMixLabel}</span>
+        </div>
+        <div class="archive-item-actions">
+          <button class="pill-btn pill-primary" type="button" data-action="view">查看出票</button>
+          <button class="pill-btn pill-danger-ghost" type="button" data-action="delete">删除</button>
+        </div>
+      </article>
+    `).join('');
+
+    this.dom.archiveList.querySelectorAll('.archive-item').forEach((card) => {
+      const id = card.dataset.recordId;
+      card.querySelector('[data-action="view"]').addEventListener('click', () => {
+        const found = this.archive.list().find((r) => r.id === id);
+        if (found) {
+          this._closeArchiveModal();
+          this._openTicketModal(found);
+        }
+      });
+      card.querySelector('[data-action="delete"]').addEventListener('click', () => {
+        this.archive.remove(id);
+        this._syncArchiveBadge();
+        this._renderArchiveList();
+      });
+    });
+  }
+
+  _startLoop() {
+    const tick = (now) => {
+      const dt = (now - this._lastRafTime) / 1000;
+      this._lastRafTime = now;
+
+      this.engine.step(dt);
+      this.renderer.render(this.engine, this.drag.active ? this.drag : null);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.__overtossApp = new OvertossApp();
+});

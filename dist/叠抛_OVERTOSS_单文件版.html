@@ -1,0 +1,4837 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#F3EFE8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>叠抛 OVERTOSS · 剑玉重力叠印</title>
+  <style>
+/* ==========================================================================
+   叠抛 OVERTOSS — 暖棉纸画廊美学 + 移动端优先触控样式
+   零外部字体/CDN 依赖，确保国内手机与微信秒开
+   ========================================================================== */
+
+:root {
+  --bg-page: #f2eee6;
+  --bg-surface: rgba(252, 250, 245, 0.92);
+  --bg-card: #fcfbf8;
+  --border-soft: rgba(164, 152, 138, 0.24);
+  --border-strong: rgba(164, 152, 138, 0.42);
+  --ink-primary: #2f2927;
+  --ink-secondary: #6e655d;
+  --ink-muted: #988e84;
+  --accent-coral: #ef8465;
+  --accent-navy: #333c4d;
+  --accent-navy-hover: #242b38;
+  --shadow-soft: 0 10px 30px rgba(84, 70, 56, 0.07);
+  --shadow-card: 0 14px 36px rgba(72, 58, 44, 0.08);
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Consolas", "Menlo", monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: radial-gradient(circle at 20% 10%, #f8f5ef 0%, var(--bg-page) 62%, #ebe4d8 100%);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+/* 主应用弹性壳体 */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1120px;
+  height: 100%;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+}
+
+/* ==================== 顶部导航与工具栏 ==================== */
+.top-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 18px;
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  flex-shrink: 0;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.brand-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 8px rgba(239, 132, 101, 0.25));
+}
+
+.brand-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.brand-text {
+  min-width: 0;
+}
+
+.brand-title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+}
+
+.brand-en {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ink-secondary);
+}
+
+.brand-sub {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--border-soft);
+  white-space: nowrap;
+  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pill-btn:active {
+  transform: scale(0.96);
+}
+
+.pill-btn:hover {
+  border-color: var(--border-strong);
+  background: #ffffff;
+}
+
+.pill-btn.is-active {
+  background: #fff3ec;
+  border-color: rgba(239, 132, 101, 0.65);
+  color: #b64e32;
+  box-shadow: 0 2px 10px rgba(239, 132, 101, 0.18);
+}
+
+.pill-btn.is-coplay {
+  background: #fff6df;
+  border-color: rgba(232, 181, 64, 0.72);
+  color: #8f6415;
+}
+
+.pill-btn.is-on {
+  background: #f2f7f9;
+  border-color: rgba(137, 194, 214, 0.65);
+  color: #366a7c;
+}
+
+.pill-primary {
+  background: var(--accent-navy);
+  color: #ffffff;
+  border-color: transparent;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(51, 60, 77, 0.2);
+}
+
+.pill-primary:hover {
+  background: var(--accent-navy-hover);
+  border-color: transparent;
+}
+
+.pill-danger-ghost {
+  color: #b44a42;
+  background: rgba(232, 92, 82, 0.08);
+  border-color: rgba(232, 92, 82, 0.25);
+}
+
+.btn-ico {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-navy);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mobile-only-cta {
+  display: none;
+}
+
+.desktop-cta {
+  margin-left: auto;
+}
+
+/* ==================== 中央 Risograph 版画画布 ==================== */
+.stage-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.print-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 22px 12px;
+  background: var(--bg-card);
+  border: 1px solid rgba(164, 152, 138, 0.28);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* 四角印刷对位十字 */
+.reg-mark {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1;
+  color: rgba(146, 135, 122, 0.52);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.reg-tl { top: 8px; left: 10px; }
+.reg-tr { top: 8px; right: 10px; }
+.reg-bl { bottom: 8px; left: 10px; }
+.reg-br { bottom: 8px; right: 10px; }
+
+.print-meta-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 8px;
+  border-bottom: 1px solid rgba(164, 152, 138, 0.18);
+  flex-shrink: 0;
+}
+
+.meta-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta-edition {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.meta-sep {
+  opacity: 0.5;
+}
+
+.player-mode-tag {
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.player-mode-tag.is-coop {
+  color: #cf6b46;
+}
+
+.canvas-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 8px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #faf8f3;
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas-host:active {
+  cursor: grabbing;
+}
+
+#printCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* 空画布手势引导 */
+.gesture-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  text-align: center;
+  padding: 20px;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.gesture-hint.is-faded {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.gesture-arc {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: var(--accent-coral);
+  background: rgba(242, 142, 112, 0.14);
+  border: 1.5px dashed rgba(242, 142, 112, 0.5);
+  animation: floatUpCue 1.8s ease-in-out infinite;
+}
+
+@keyframes floatUpCue {
+  0%, 100% { transform: translateY(4px); opacity: 0.72; }
+  50% { transform: translateY(-7px); opacity: 1; }
+}
+
+.gesture-title {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.gesture-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* 顶部轻吐司提示 */
+.status-toast {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(47, 41, 39, 0.86);
+  color: #fcfbf8;
+  font-size: 12px;
+  line-height: 1.35;
+  max-width: calc(100% - 28px);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.status-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* 悬浮摄像头 / 体感控制小窗 */
+.floating-hud {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 212px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(252, 250, 246, 0.94);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 26px rgba(55, 45, 36, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hud-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-mini-btn {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: rgba(164, 152, 138, 0.16);
+  color: var(--ink-primary);
+}
+
+.cam-preview-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #23201f;
+  cursor: crosshair;
+}
+
+#camVideo,
+#camOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cam-tap-tip {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.52);
+  color: #fff;
+  font-size: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hud-mode-row {
+  display: flex;
+  gap: 5px;
+}
+
+.hud-seg-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  background: rgba(164, 152, 138, 0.14);
+  color: var(--ink-secondary);
+}
+
+.hud-seg-btn.is-active {
+  background: var(--accent-navy);
+  color: #fff;
+  font-weight: 600;
+}
+
+.tiny-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-coral);
+  display: inline-block;
+}
+
+.hud-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-secondary);
+}
+
+.motion-meter-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(164, 152, 138, 0.22);
+  overflow: hidden;
+}
+
+.motion-meter-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #89c2d6, #f28e70);
+  transition: width 0.08s linear;
+}
+
+/* 底部混色配方栏 */
+.print-meta-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 6px 0;
+  border-top: 1px solid rgba(164, 152, 138, 0.18);
+  flex-shrink: 0;
+}
+
+.mix-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-primary);
+  min-width: 0;
+}
+
+.legend-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  animation: popRecipe 0.28s ease;
+}
+
+@keyframes popRecipe {
+  0% { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.legend-op {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.legend-result {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.print-motto {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 12px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ==================== 底部 6 支情绪剑玉色卡托盘 ==================== */
+.dock-shell {
+  padding: 8px 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 18px;
+  box-shadow: var(--shadow-soft);
+  flex-shrink: 0;
+}
+
+.kendama-dock {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kendama-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5px solid rgba(164, 152, 138, 0.18);
+  text-align: left;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.kendama-card:hover {
+  background: #ffffff;
+  border-color: rgba(164, 152, 138, 0.42);
+}
+
+.kendama-card.is-held {
+  background: #fff9f5;
+  border-color: var(--card-accent, var(--accent-coral));
+  box-shadow: 0 6px 16px rgba(130, 102, 82, 0.14);
+  transform: translateY(-2px);
+}
+
+.kendama-svg-wrap {
+  width: 30px;
+  height: 36px;
+  flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kendama-card.is-held .kendama-svg-wrap {
+  transform: translateY(-2px) rotate(-10deg) scale(1.06);
+}
+
+.kendama-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.kendama-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kendama-mood {
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kendama-state {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.kendama-card.is-held .kendama-state {
+  color: #c75a3d;
+  font-weight: 600;
+}
+
+/* ==================== 弹窗：出票预览 & 档案柜 ==================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: rgba(38, 33, 30, 0.52);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: #faf7f1;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 24px 60px rgba(24, 19, 15, 0.3);
+  overflow: hidden;
+}
+
+.archive-modal-card {
+  max-width: 680px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.modal-sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.icon-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font-size: 20px;
+  line-height: 1;
+  background: rgba(164, 152, 138, 0.16);
+  color: var(--ink-primary);
+  flex-shrink: 0;
+}
+
+.format-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(164, 152, 138, 0.16);
+  flex-shrink: 0;
+}
+
+.format-tab {
+  height: 34px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.format-tab.is-active {
+  background: #ffffff;
+  color: var(--ink-primary);
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(60, 48, 38, 0.08);
+}
+
+.printer-slot-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 6px 6px;
+  border-radius: 14px;
+  background: #ede6da;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.printer-slot {
+  width: 72%;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2b2725 0%, #4b4440 100%);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+  margin-bottom: -4px;
+  z-index: 2;
+  flex-shrink: 0;
+}
+
+.ticket-sheet {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 10px 8px 6px;
+}
+
+.ticket-sheet.is-printing {
+  animation: ticketSlideOut 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ticketSlideOut {
+  0% {
+    opacity: 0.25;
+    transform: translateY(-48px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 显式允许微信/iOS Safari 长按保存预览图 */
+.export-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 52dvh;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(64, 52, 42, 0.18);
+  user-select: auto;
+  -webkit-user-select: auto;
+  -webkit-touch-callout: default;
+  pointer-events: auto;
+}
+
+.mobile-save-tip {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.modal-actions .pill-btn {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+/* 档案列表 */
+.archive-grid {
+  flex: 1 1 auto;
+  min-height: 160px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 12px;
+  padding: 2px;
+}
+
+.archive-empty {
+  grid-column: 1 / -1;
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.archive-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+}
+
+.archive-thumb {
+  width: 100%;
+  aspect-ratio: 360 / 250;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #faf8f3;
+}
+
+.archive-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  color: var(--ink-secondary);
+}
+
+.archive-mix {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.archive-item-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.archive-item-actions .pill-btn {
+  flex: 1;
+  height: 28px;
+  font-size: 11.5px;
+  padding: 0 8px;
+}
+
+.archive-footer {
+  justify-content: space-between;
+}
+
+/* ==================== 移动端窄屏深度适配 ==================== */
+@media (max-width: 900px) {
+  .app-shell {
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 7px;
+  }
+
+  .top-bar {
+    padding: 8px 10px;
+    border-radius: 15px;
+    gap: 7px;
+  }
+
+  .brand-logo {
+    width: 31px;
+    height: 31px;
+  }
+
+  .brand-title {
+    font-size: 16px;
+  }
+
+  .brand-sub {
+    font-size: 10.5px;
+  }
+
+  .mobile-only-cta {
+    display: inline-flex;
+    height: 31px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .desktop-cta {
+    display: none;
+  }
+
+  /* 手机端工具栏顺滑横滑，绝不挤压画布高度 */
+  .toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 1px;
+  }
+
+  .toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pill-btn {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .print-card {
+    padding: 12px 15px 11px;
+    border-radius: 16px;
+  }
+
+  .reg-mark {
+    font-size: 10px;
+  }
+
+  .reg-tl { top: 6px; left: 7px; }
+  .reg-tr { top: 6px; right: 7px; }
+  .reg-bl { bottom: 6px; left: 7px; }
+  .reg-br { bottom: 6px; right: 7px; }
+
+  .print-meta-top {
+    padding: 0 8px 6px;
+    gap: 6px;
+  }
+
+  .meta-mono {
+    font-size: 8.8px;
+    letter-spacing: 0.03em;
+  }
+
+  .print-meta-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 6px 8px 2px;
+  }
+
+  .print-motto {
+    font-size: 10px;
+    align-self: flex-end;
+  }
+
+  .mix-legend {
+    font-size: 11.5px;
+  }
+
+  .floating-hud {
+    width: 174px;
+    padding: 8px;
+    top: 8px;
+    right: 8px;
+  }
+
+  /* 底部 6 支剑玉丝滑横向贴合滑动 */
+  .dock-shell {
+    padding: 6px 8px;
+    border-radius: 15px;
+  }
+
+  .kendama-dock {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .kendama-dock::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kendama-card {
+    flex: 0 0 132px;
+    scroll-snap-align: start;
+    padding: 7px 8px;
+    gap: 7px;
+  }
+
+  .kendama-svg-wrap {
+    width: 26px;
+    height: 31px;
+  }
+
+  .kendama-name {
+    font-size: 12px;
+  }
+
+  .kendama-mood,
+  .kendama-state {
+    font-size: 10px;
+  }
+}
+
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部品牌与交互控制栏 -->
+    <header class="top-bar">
+      <div class="brand-row">
+        <div class="brand-left">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 36 36" fill="none">
+              <rect width="36" height="36" rx="11" fill="url(#logoGrad)" />
+              <circle cx="15" cy="18" r="7.5" fill="#F28E70" fill-opacity="0.88" />
+              <circle cx="22" cy="17.5" r="7" fill="#89C2D6" fill-opacity="0.82" style="mix-blend-mode:multiply" />
+              <circle cx="13.5" cy="17.5" r="1.1" fill="#2C2629" />
+              <circle cx="17.2" cy="17.5" r="1.1" fill="#2C2629" />
+              <path d="M14.2 19.8Q15.4 21 16.5 19.8" stroke="#2C2629" stroke-width="1.1" stroke-linecap="round" />
+              <defs>
+                <linearGradient id="logoGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FCE5C4" />
+                  <stop offset="1" stop-color="#F7C9AA" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title-line">
+              <h1 class="brand-title">叠抛</h1>
+              <span class="brand-en">OVERTOSS</span>
+            </div>
+            <p class="brand-sub">剑玉重力叠印 · 多人共创交互原型</p>
+          </div>
+        </div>
+
+        <!-- 手机端右上角快捷出票入口（桌面端隐藏，统一走工具栏） -->
+        <button id="mobileTicketBtn" class="pill-btn pill-primary mobile-only-cta" type="button">
+          <span class="btn-ico" aria-hidden="true">🎫</span>
+          <span>出票</span>
+        </button>
+      </div>
+
+      <nav class="toolbar" aria-label="交互模式与功能栏">
+        <button id="modeManualBtn" class="pill-btn is-active" type="button" data-mode="manual">
+          <span class="btn-ico" aria-hidden="true">🖐️</span>
+          <span id="manualModeLabel">鼠标甩抛</span>
+        </button>
+
+        <button id="modeCameraBtn" class="pill-btn" type="button" data-mode="camera">
+          <span class="btn-ico" aria-hidden="true">📷</span>
+          <span>摄像头追球</span>
+        </button>
+
+        <button id="modeMotionBtn" class="pill-btn" type="button" data-mode="motion">
+          <span class="btn-ico" aria-hidden="true">📱</span>
+          <span>体感甩抛</span>
+        </button>
+
+        <button id="coplayBtn" class="pill-btn" type="button">
+          <span class="btn-ico" aria-hidden="true">✨</span>
+          <span>模拟多人同抛</span>
+        </button>
+
+        <button id="soundBtn" class="pill-btn is-on" type="button" aria-pressed="true">
+          <span class="btn-ico" id="soundIcon" aria-hidden="true">🔊</span>
+          <span>音效</span>
+        </button>
+
+        <button id="archiveBtn" class="pill-btn" type="button">
+          <span class="btn-ico" aria-hidden="true">🗂️</span>
+          <span>档案</span>
+          <span id="archiveCountBadge" class="count-badge">0</span>
+        </button>
+
+        <button id="resetBtn" class="pill-btn" type="button">
+          <span>重置</span>
+        </button>
+
+        <button id="ticketBtn" class="pill-btn pill-primary desktop-cta" type="button">
+          <span class="btn-ico" aria-hidden="true">🖨️</span>
+          <span>放回剑玉 · 出票</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- 中央 Risograph 版画画布卡片 -->
+    <main class="stage-wrap">
+      <section class="print-card" aria-label="叠印版画画布">
+        <!-- 四角印刷对位十字 -->
+        <span class="reg-mark reg-tl" aria-hidden="true">+</span>
+        <span class="reg-mark reg-tr" aria-hidden="true">+</span>
+        <span class="reg-mark reg-bl" aria-hidden="true">+</span>
+        <span class="reg-mark reg-br" aria-hidden="true">+</span>
+
+        <div class="print-meta-top">
+          <span class="meta-mono">OVERTOSS · SOFT GRAVITY PRINT</span>
+          <span class="meta-mono meta-edition">
+            <span id="editionText">EDITION NO. 0001</span>
+            <span class="meta-sep">·</span>
+            <span id="playerModeText" class="player-mode-tag">1P SOLO</span>
+          </span>
+        </div>
+
+        <div id="canvasHost" class="canvas-host">
+          <canvas id="printCanvas"></canvas>
+
+          <!-- 空画布轻量手势引导 -->
+          <div id="gestureHint" class="gesture-hint" aria-hidden="true">
+            <div class="gesture-arc">↑</div>
+            <p class="gesture-title">向上滑动甩出剑玉 · 或轻点画布落印</p>
+            <p class="gesture-sub">两种原色交叠时，会诞生新的情绪色彩</p>
+          </div>
+
+          <!-- 顶部轻吐司提示（模式反馈/权限提示） -->
+          <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+
+          <!-- 摄像头追球悬浮小窗 -->
+          <aside id="cameraHud" class="floating-hud camera-hud is-hidden" aria-label="摄像头追球控制台">
+            <div class="hud-header">
+              <span class="hud-title">📷 摄像头追球</span>
+              <div class="hud-actions">
+                <button id="camFlipBtn" class="hud-mini-btn" type="button" title="切换前后摄像头">切镜头</button>
+                <button id="camCloseBtn" class="hud-mini-btn" type="button" aria-label="关闭摄像头">×</button>
+              </div>
+            </div>
+            <div id="camPreviewWrap" class="cam-preview-wrap" title="点画面取色">
+              <video id="camVideo" autoplay playsinline muted></video>
+              <canvas id="camOverlay" width="200" height="150"></canvas>
+              <span class="cam-tap-tip">点画面可取球色</span>
+            </div>
+            <div class="hud-mode-row">
+              <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">追动态</button>
+              <button id="camModeColorBtn" class="hud-seg-btn" type="button">
+                <span id="camColorSwatch" class="tiny-dot"></span>
+                追球色
+              </button>
+            </div>
+            <p id="camStatusText" class="hud-note">准备启动摄像头…</p>
+          </aside>
+
+          <!-- 手机体感甩抛悬浮条 -->
+          <aside id="motionHud" class="floating-hud motion-hud is-hidden" aria-label="体感甩抛控制台">
+            <div class="hud-header">
+              <span class="hud-title">📱 体感甩抛</span>
+              <button id="motionCloseBtn" class="hud-mini-btn" type="button" aria-label="关闭体感">×</button>
+            </div>
+            <div class="motion-meter-track">
+              <div id="motionMeterFill" class="motion-meter-fill"></div>
+            </div>
+            <div class="hud-mode-row">
+              <button class="hud-seg-btn motion-sens-btn" data-sens="low" type="button">轻敏</button>
+              <button class="hud-seg-btn motion-sens-btn is-active" data-sens="medium" type="button">标准</button>
+              <button class="hud-seg-btn motion-sens-btn" data-sens="high" type="button">灵敏</button>
+            </div>
+            <p id="motionStatusText" class="hud-note">握紧手机向上甩动即可抛印</p>
+          </aside>
+        </div>
+
+        <div class="print-meta-bottom">
+          <div id="mixLegend" class="mix-legend">
+            <span class="legend-placeholder">
+              <span class="legend-dot" style="background:#F28E70"></span>
+              <span>甩抛两支不同剑玉，让色彩在纸面交叠生色</span>
+            </span>
+          </div>
+          <span class="print-motto">We All Overlap · 独行原色，交叠生色</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部 6 支情绪剑玉选色托盘 -->
+    <footer class="dock-shell" aria-label="情绪剑玉色系选择">
+      <div id="kendamaDock" class="kendama-dock"></div>
+    </footer>
+  </div>
+
+  <!-- 出票预览弹窗（支持经典版画卡 / 展厅竖版票根切换 + 长按保存） -->
+  <div id="ticketModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="ticketModalTitle">
+    <div class="modal-card ticket-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="ticketModalTitle" class="modal-title">出票完成 · 你的重力叠印</h2>
+          <p id="ticketModalSub" class="modal-sub">EDITION NO. 0001</p>
+        </div>
+        <button id="closeTicketModalBtn" class="icon-close-btn" type="button" aria-label="关闭弹窗">×</button>
+      </div>
+
+      <div class="format-switch" role="tablist" aria-label="成品出票样式">
+        <button id="fmtPrintBtn" class="format-tab is-active" type="button" role="tab" aria-selected="true">
+          🖼️ 经典版画卡
+        </button>
+        <button id="fmtTicketBtn" class="format-tab" type="button" role="tab" aria-selected="false">
+          🎫 展厅竖版票根
+        </button>
+      </div>
+
+      <div class="printer-slot-wrap">
+        <div class="printer-slot" aria-hidden="true"></div>
+        <div id="ticketSheetAnim" class="ticket-sheet">
+          <img id="exportPreviewImg" class="export-preview-img" alt="叠抛 OVERTOSS 高清出票预览图" />
+        </div>
+      </div>
+
+      <p class="mobile-save-tip">💡 手机 / 微信可直接<strong>长按上方图片</strong>保存到相册</p>
+
+      <div class="modal-actions">
+        <button id="downloadPngBtn" class="pill-btn pill-primary" type="button">⬇ 下载高清 PNG</button>
+        <button id="sharePngBtn" class="pill-btn is-hidden" type="button">↗ 分享图片</button>
+        <button id="newCanvasBtn" class="pill-btn" type="button">✨ 开启新画幅</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 本地档案柜弹窗 -->
+  <div id="archiveModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="archiveModalTitle">
+    <div class="modal-card archive-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="archiveModalTitle" class="modal-title">叠印档案柜</h2>
+          <p class="modal-sub">保存于当前设备本地，随时重新导出版画卡或展厅票根</p>
+        </div>
+        <button id="closeArchiveModalBtn" class="icon-close-btn" type="button" aria-label="关闭档案柜">×</button>
+      </div>
+
+      <div id="archiveList" class="archive-grid"></div>
+
+      <div class="modal-actions archive-footer">
+        <button id="clearArchiveBtn" class="pill-btn pill-danger-ghost" type="button">清空全部档案</button>
+        <button id="closeArchiveFooterBtn" class="pill-btn" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+(function () {
+'use strict';
+
+/* ---- src/js/palette.js ---- */
+/**
+ * 叠抛 OVERTOSS — 6 支情绪剑玉色系与全部 15 组两两叠印诗意混色词典
+ */
+const KENDAMAS = [
+  {
+    id: 'coral',
+    num: '01',
+    name: '珊瑚粉橘',
+    mood: '微暖 · 悸动',
+    hex: '#F28E70',
+    ballLight: '#FFC0A8',
+    ballDark: '#DF6E4F',
+    stemColor: '#D6B189',
+    noteFreq: 261.63, // C4
+    hsvTarget: { h: 14, s: 0.54, v: 0.95 },
+    preferredShapes: ['puffedStar', 'softTicketRect', 'spikyBurst', 'organicCircle']
+  },
+  {
+    id: 'butter',
+    num: '02',
+    name: '奶油鹅黄',
+    mood: '松弛 · 轻盈',
+    hex: '#F6DB74',
+    ballLight: '#FFF0AD',
+    ballDark: '#E1BD43',
+    stemColor: '#D6B189',
+    noteFreq: 293.66, // D4
+    hsvTarget: { h: 48, s: 0.53, v: 0.96 },
+    preferredShapes: ['organicCircle', 'puffedStar', 'uArch', 'softTriangle']
+  },
+  {
+    id: 'mist',
+    num: '03',
+    name: '雾蓝海盐',
+    mood: '抽离 · 静谧',
+    hex: '#89C2D6',
+    ballLight: '#BDE2EE',
+    ballDark: '#62A3BA',
+    stemColor: '#D6B189',
+    noteFreq: 329.63, // E4
+    hsvTarget: { h: 196, s: 0.36, v: 0.84 },
+    preferredShapes: ['softTriangle', 'wavyRibbon', 'organicCircle', 'puffedStar']
+  },
+  {
+    id: 'mint',
+    num: '04',
+    name: '嫩芽薄荷',
+    mood: '生长 · 呼吸',
+    hex: '#B1DE91',
+    ballLight: '#D8F2C4',
+    ballDark: '#87BF63',
+    stemColor: '#D6B189',
+    noteFreq: 392.0, // G4
+    hsvTarget: { h: 95, s: 0.35, v: 0.87 },
+    preferredShapes: ['uArch', 'softTriangle', 'organicCircle', 'wavyRibbon']
+  },
+  {
+    id: 'wisteria',
+    num: '05',
+    name: '紫藤微风',
+    mood: '温柔 · 梦游',
+    hex: '#A99EDD',
+    ballLight: '#D5CEFA',
+    ballDark: '#8577C4',
+    stemColor: '#D6B189',
+    noteFreq: 440.0, // A4
+    hsvTarget: { h: 251, s: 0.28, v: 0.87 },
+    preferredShapes: ['organicCircle', 'wavyRibbon', 'puffedStar', 'uArch']
+  },
+  {
+    id: 'berry',
+    num: '06',
+    name: '莓果粉红',
+    mood: '热烈 · 心动',
+    hex: '#F3759C',
+    ballLight: '#FFB0C9',
+    ballDark: '#DB4F7A',
+    stemColor: '#D6B189',
+    noteFreq: 523.25, // C5
+    hsvTarget: { h: 341, s: 0.52, v: 0.95 },
+    preferredShapes: ['organicCircle', 'spikyBurst', 'softTicketRect', 'puffedStar']
+  }
+];
+const KENDAMA_MAP = Object.fromEntries(KENDAMAS.map((k) => [k.id, k]));
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3
+    ? clean.split('').map((c) => c + c).join('')
+    : clean;
+  const num = parseInt(full, 16);
+  return {
+    r: (num >> 16) & 255,
+    g: (num >> 8) & 255,
+    b: num & 255
+  };
+}
+function rgbToHex({ r, g, b }) {
+  const toHex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
+
+/**
+ * 真实正片叠底（Multiply）混色计算，轻微模拟棉纸透底亮度
+ */
+function multiplyHex(hexA, hexB, lift = 0.04) {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  const mix = (c1, c2) => {
+    const raw = (c1 * c2) / 255;
+    return raw + (255 - raw) * lift;
+  };
+  return rgbToHex({
+    r: mix(a.r, b.r),
+    g: mix(a.g, b.g),
+    b: mix(a.b, b.b)
+  });
+}
+function makePairKey(idA, idB) {
+  return [idA, idB].sort().join('+');
+}
+
+const RAW_MIX_RECIPES = [
+  { pair: ['wisteria', 'mist'], name: '星夜靛蓝', mood: '深呼吸', swatch: '#5E79B8' },
+  { pair: ['coral', 'butter'], name: '蜜桃日落', mood: '暖融融', swatch: '#EA813D' },
+  { pair: ['coral', 'mist'], name: '浮木可可', mood: '沉静', swatch: '#8D7265' },
+  { pair: ['coral', 'mint'], name: '焦糖苔原', mood: '慢生长', swatch: '#AE824B' },
+  { pair: ['coral', 'wisteria'], name: '晚霞砖红', mood: '拥抱', swatch: '#A65F6B' },
+  { pair: ['coral', 'berry'], name: '朱砂心动', mood: '炙热', swatch: '#E84A52' },
+  { pair: ['butter', 'mist'], name: '青苹果风', mood: '轻快', swatch: '#86AA66' },
+  { pair: ['butter', 'mint'], name: '青柠草坪', mood: '舒展', swatch: '#B0C24A' },
+  { pair: ['butter', 'wisteria'], name: '燕麦奶咖', mood: '放空', swatch: '#A68D6A' },
+  { pair: ['butter', 'berry'], name: '柿子汽水', mood: '冒泡', swatch: '#EC6A4E' },
+  { pair: ['mist', 'mint'], name: '松影青岚', mood: '澄澈', swatch: '#62A87E' },
+  { pair: ['mist', 'berry'], name: '葡萄雾霭', mood: '微醺', swatch: '#875D89' },
+  { pair: ['mint', 'wisteria'], name: '鼠尾草雾', mood: '疗愈', swatch: '#788E81' },
+  { pair: ['mint', 'berry'], name: '无花果茶', mood: '柔和', swatch: '#AE695E' },
+  { pair: ['wisteria', 'berry'], name: '梅子暮色', mood: '偏爱', swatch: '#A44F8C' }
+];
+const MIX_RECIPES = Object.fromEntries(
+  RAW_MIX_RECIPES.map((entry) => [makePairKey(entry.pair[0], entry.pair[1]), entry])
+);
+
+/**
+ * 查询两支剑玉的叠印配方（对称支持 A+B 与 B+A）
+ */
+function getMixRecipe(idA, idB) {
+  if (!idA || !idB || idA === idB) return null;
+  const kA = KENDAMA_MAP[idA];
+  const kB = KENDAMA_MAP[idB];
+  if (!kA || !kB) return null;
+
+  const key = makePairKey(idA, idB);
+  const found = MIX_RECIPES[key];
+  if (!found) return null;
+
+  return {
+    key,
+    fromA: kA,
+    fromB: kB,
+    name: found.name,
+    mood: found.mood,
+    swatch: found.swatch || multiplyHex(kA.hex, kB.hex),
+    label: `${found.name} · ${found.mood}`
+  };
+}
+function getAllMixRecipes() {
+  return RAW_MIX_RECIPES.map((r) => getMixRecipe(r.pair[0], r.pair[1]));
+}
+
+/* ---- src/js/shapes.js ---- */
+/**
+ * 叠抛 OVERTOSS — 7 种 Risograph 孔版颗粒有机图形与拟人表情绘制器
+ * 采用“生成期离线缓存颗粒印章 + 主循环高速 multiply 叠印”架构，保证手机端 60fps
+ */
+const SHAPE_TYPES = [
+  'puffedStar',
+  'softTriangle',
+  'uArch',
+  'wavyRibbon',
+  'spikyBurst',
+  'organicCircle',
+  'softTicketRect'
+];
+const FACE_MOODS = ['happy', 'calm', 'shy', 'pout'];
+function createSeededRng(seed) {
+  let a = (seed >>> 0) || 1;
+  return function next() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 各图形表情落点相对圆心偏移（以 radius 为单位）
+ */
+function getFaceAnchor(shapeType, radius) {
+  switch (shapeType) {
+    case 'uArch':
+      return { x: 0, y: radius * 0.43 };
+    case 'softTriangle':
+      return { x: 0, y: radius * 0.16 };
+    case 'wavyRibbon':
+      return { x: 0, y: -radius * 0.02 };
+    case 'softTicketRect':
+      return { x: 0, y: radius * 0.02 };
+    default:
+      return { x: 0, y: radius * 0.03 };
+  }
+}
+
+/**
+ * 构建闭合平滑路径或粗描边路径
+ * 返回 { mode: 'fill' | 'stroke', lineWidth?: number }
+ */
+function traceOrganicShape(ctx, shapeType, r, rng) {
+  const jitter = (amp) => (rng() - 0.5) * 2 * amp;
+
+  if (shapeType === 'puffedStar') {
+    const lobes = 5;
+    const steps = 60;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * Math.PI * 2;
+      const wave = 0.78 + 0.25 * Math.cos(lobes * t - Math.PI / 2);
+      const rad = r * (wave + jitter(0.014));
+      const x = Math.cos(t) * rad;
+      const y = Math.sin(t) * rad;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    return { mode: 'fill', edgeRadius: r * 0.92 };
+  }
+
+  if (shapeType === 'spikyBurst') {
+    const points = 8;
+    const steps = 64;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * Math.PI * 2;
+      const wave = 0.72 + 0.30 * Math.pow(0.5 + 0.5 * Math.cos(points * t), 1.45);
+      const rad = r * (wave + jitter(0.018));
+      const x = Math.cos(t) * rad;
+      const y = Math.sin(t) * rad;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    return { mode: 'fill', edgeRadius: r * 0.92 };
+  }
+
+  if (shapeType === 'softTriangle') {
+    const pts = [];
+    for (let i = 0; i < 3; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI * 2) / 3;
+      pts.push({
+        x: Math.cos(ang) * r * (1.06 + jitter(0.03)),
+        y: Math.sin(ang) * r * (1.06 + jitter(0.03)) + r * 0.1
+      });
+    }
+    const round = 0.24;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const p0 = pts[(i + 2) % 3];
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % 3];
+      const startX = p1.x + (p0.x - p1.x) * round;
+      const startY = p1.y + (p0.y - p1.y) * round;
+      const endX = p1.x + (p2.x - p1.x) * round;
+      const endY = p1.y + (p2.y - p1.y) * round;
+      if (i === 0) ctx.moveTo(startX, startY);
+      else ctx.lineTo(startX, startY);
+      ctx.quadraticCurveTo(p1.x, p1.y, endX, endY);
+    }
+    ctx.closePath();
+    return { mode: 'fill', edgeRadius: r * 0.92 };
+  }
+
+  if (shapeType === 'uArch') {
+    const w = r * 0.72;
+    const topY = -r * 0.62;
+    const botY = r * 0.44;
+    ctx.beginPath();
+    ctx.moveTo(-w, topY);
+    ctx.lineTo(-w, botY - w * 0.25);
+    ctx.bezierCurveTo(-w, botY + w * 0.78, w, botY + w * 0.78, w, botY - w * 0.25);
+    ctx.lineTo(w, topY);
+    return { mode: 'stroke', lineWidth: r * 0.56, edgeRadius: r * 0.95 };
+  }
+
+  if (shapeType === 'wavyRibbon') {
+    const span = r * 1.18;
+    const amp = r * 0.28;
+    ctx.beginPath();
+    ctx.moveTo(-span, amp * 0.65);
+    ctx.bezierCurveTo(-span * 0.42, -amp * 1.25, span * 0.28, amp * 1.25, span, -amp * 0.7);
+    return { mode: 'stroke', lineWidth: r * 0.40, edgeRadius: r * 1.05 };
+  }
+
+  if (shapeType === 'softTicketRect') {
+    const hw = r * 0.96;
+    const hh = r * 0.64;
+    const cr = r * 0.16;
+    ctx.beginPath();
+    ctx.moveTo(-hw + cr, -hh);
+    ctx.lineTo(hw - cr, -hh);
+    ctx.quadraticCurveTo(hw, -hh, hw, -hh + cr);
+    ctx.lineTo(hw, hh - cr);
+    ctx.quadraticCurveTo(hw, hh, hw - cr, hh);
+    ctx.lineTo(-hw + cr, hh);
+    ctx.quadraticCurveTo(-hw, hh, -hw, hh - cr);
+    ctx.lineTo(-hw, -hh + cr);
+    ctx.quadraticCurveTo(-hw, -hh, -hw + cr, -hh);
+    ctx.closePath();
+    return { mode: 'fill', edgeRadius: r * 0.92 };
+  }
+
+  // organicCircle（带柔和手工不规则起伏的柔圆）
+  const steps = 48;
+  const p1 = rng() * Math.PI * 2;
+  const p2 = rng() * Math.PI * 2;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const wobble = 1 + 0.045 * Math.sin(3 * t + p1) + 0.025 * Math.cos(5 * t + p2);
+    const rad = r * (wobble + jitter(0.01));
+    const x = Math.cos(t) * rad;
+    const y = Math.sin(t) * rad;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  return { mode: 'fill', edgeRadius: r * 0.98 };
+}
+
+let cachedGrainPatternCanvas = null;
+
+/**
+ * 缓存纸纹孔版颗粒镂空噪点块（模拟 Risograph 大豆油墨透纸感）
+ */
+function getGrainNoiseCanvas() {
+  if (cachedGrainPatternCanvas) return cachedGrainPatternCanvas;
+  if (typeof document === 'undefined') return null;
+
+  const size = 96;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const rng = createSeededRng(20261231);
+
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = rng();
+    // 稀疏微粒镂空，保留油墨饱满度的同时给出纸纹透气颗粒感
+    const alpha = n > 0.72 ? Math.floor(((n - 0.72) / 0.28) * 118) : 0;
+    img.data[i] = 0;
+    img.data[i + 1] = 0;
+    img.data[i + 2] = 0;
+    img.data[i + 3] = alpha;
+  }
+  ctx.putImageData(img, 0, 0);
+  cachedGrainPatternCanvas = c;
+  return c;
+}
+
+/**
+ * 生成离线 Risograph 颗粒感图形 Sprite Canvas
+ * 支持高倍率导出（scale = 1 用于实时画布，scale = 2 用于高清出票）
+ */
+function createStampSprite({ shapeType, hex, radius, seed, scale = 1 }) {
+  if (typeof document === 'undefined') return null;
+
+  const pad = Math.ceil(radius * 0.62);
+  const logicalSize = Math.ceil((radius + pad) * 2);
+  const pixelSize = Math.max(32, Math.ceil(logicalSize * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = pixelSize;
+  canvas.height = pixelSize;
+
+  const ctx = canvas.getContext('2d');
+  const rng = createSeededRng(seed);
+
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.translate(logicalSize / 2, logicalSize / 2);
+
+  // 1. 主体油墨层
+  const meta = traceOrganicShape(ctx, shapeType, radius, rng);
+  ctx.fillStyle = hex;
+  ctx.strokeStyle = hex;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (meta.mode === 'stroke') {
+    ctx.globalAlpha = 0.86;
+    ctx.lineWidth = meta.lineWidth;
+    ctx.stroke();
+
+    // 轻微蜡笔毛边二道错位压印
+    for (let pass = 0; pass < 3; pass++) {
+      ctx.save();
+      ctx.translate((rng() - 0.5) * 3.4, (rng() - 0.5) * 3.4);
+      ctx.globalAlpha = 0.21;
+      ctx.lineWidth = meta.lineWidth + 2.4 - pass * 0.6;
+      ctx.setLineDash([2.2 + rng() * 3.2, 2.0 + rng() * 2.8]);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.setLineDash([]);
+  } else {
+    ctx.globalAlpha = 0.86;
+    ctx.fill();
+
+    // 蜡笔/孔版粗糙干笔边缘
+    for (let pass = 0; pass < 4; pass++) {
+      ctx.save();
+      ctx.translate((rng() - 0.5) * 3.0, (rng() - 0.5) * 3.0);
+      ctx.globalAlpha = 0.24;
+      ctx.lineWidth = 3.2 - pass * 0.5;
+      ctx.setLineDash([1.8 + rng() * 3.6, 2.2 + rng() * 3.0]);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.setLineDash([]);
+  }
+
+  // 2. 边缘随机微飞墨点（增强手工印刷呼吸感）
+  const speckCount = Math.min(180, Math.max(70, Math.floor(radius * 1.6)));
+  ctx.fillStyle = hex;
+  for (let i = 0; i < speckCount; i++) {
+    const ang = rng() * Math.PI * 2;
+    const dist = (meta.edgeRadius || radius) * (0.76 + rng() * 0.34);
+    const sx = Math.cos(ang) * dist + (rng() - 0.5) * 6;
+    const sy = Math.sin(ang) * dist + (rng() - 0.5) * 6;
+    const sr = 0.55 + rng() * 1.45;
+    ctx.globalAlpha = 0.16 + rng() * 0.34;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 3. 大豆油墨纸纹颗粒镂空（让棉纸微弱透出）
+  const grainCanvas = getGrainNoiseCanvas();
+  if (grainCanvas) {
+    const pattern = ctx.createPattern(grainCanvas, 'repeat');
+    if (pattern) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.globalAlpha = 0.48;
+      ctx.translate((rng() - 0.5) * 64, (rng() - 0.5) * 64);
+      ctx.fillStyle = pattern;
+      ctx.fillRect(-logicalSize, -logicalSize, logicalSize * 2, logicalSize * 2);
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
+
+  return {
+    canvas,
+    logicalSize,
+    halfSize: logicalSize / 2
+  };
+}
+
+/**
+ * 绘制清晰的深炭墨色极简拟人表情（位于正片叠底色层之上）
+ */
+function drawStampFace(ctx, {
+  shapeType,
+  radius,
+  mood = 'happy',
+  isBlinking = false,
+  isReacting = false,
+  rotation = 0,
+  inkColor = '#2C2629'
+}) {
+  const anchor = getFaceAnchor(shapeType, radius);
+  const s = Math.max(0.65, Math.min(1.45, radius / 64));
+
+  ctx.save();
+  // 先偏移到图形自身坐标系内的表情锚点，再适度抵消部分旋转使表情始终灵动可读
+  ctx.rotate(rotation);
+  ctx.translate(anchor.x, anchor.y);
+  ctx.rotate(-rotation * 0.55);
+
+  ctx.fillStyle = inkColor;
+  ctx.strokeStyle = inkColor;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const eyeGap = 11.5 * s;
+  const eyeY = -1.5 * s;
+  const eyeR = 2.15 * s;
+  const activeMood = isReacting ? 'smile' : mood;
+
+  // 眼睛
+  if (isBlinking) {
+    ctx.lineWidth = 1.9 * s;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(dir * eyeGap - 2.6 * s, eyeY);
+      ctx.lineTo(dir * eyeGap + 2.6 * s, eyeY);
+      ctx.stroke();
+    }
+  } else if (activeMood === 'smile') {
+    ctx.lineWidth = 1.9 * s;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(dir * eyeGap, eyeY + 1.5 * s, 3.0 * s, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+  } else {
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(dir * eyeGap, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 嘴巴
+  ctx.lineWidth = 1.85 * s;
+  const mouthY = 2.6 * s;
+
+  if (activeMood === 'happy' || activeMood === 'smile') {
+    ctx.beginPath();
+    ctx.arc(0, mouthY - 1.2 * s, 3.8 * s, 0.12 * Math.PI, 0.88 * Math.PI);
+    ctx.stroke();
+  } else if (activeMood === 'pout') {
+    ctx.beginPath();
+    ctx.arc(0, mouthY + 3.2 * s, 3.4 * s, 1.18 * Math.PI, 1.82 * Math.PI);
+    ctx.stroke();
+  } else if (activeMood === 'shy') {
+    // 俏皮小猫嘴 w
+    ctx.beginPath();
+    ctx.moveTo(-4.6 * s, mouthY - 0.5 * s);
+    ctx.quadraticCurveTo(-2.3 * s, mouthY + 3.2 * s, 0, mouthY - 0.2 * s);
+    ctx.quadraticCurveTo(2.3 * s, mouthY + 3.2 * s, 4.6 * s, mouthY - 0.5 * s);
+    ctx.stroke();
+  } else if (activeMood === 'surprised') {
+    ctx.beginPath();
+    ctx.arc(0, mouthY + 0.6 * s, 2.7 * s, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    // calm：克制萌系小短横或微弧
+    ctx.beginPath();
+    ctx.moveTo(-3.2 * s, mouthY + 0.4 * s);
+    ctx.quadraticCurveTo(0, mouthY + 1.8 * s, 3.2 * s, mouthY + 0.4 * s);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/* ---- src/js/engine.js ---- */
+/**
+ * 叠抛 OVERTOSS — 重力甩抛物理、落纸软弹压印与实时叠印检测引擎
+ * 保持纯逻辑与 DOM 解耦，方便 Node 单元测试与离线高清重绘
+ */
+const DEFAULT_WIDTH = 960;
+const DEFAULT_HEIGHT = 640;
+const MAX_STAMPS = 44;
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+class OvertossEngine {
+  constructor(options = {}) {
+    this.width = options.width || DEFAULT_WIDTH;
+    this.height = options.height || DEFAULT_HEIGHT;
+    this.onStampLanded = options.onStampLanded || null;
+    this.onOverlap = options.onOverlap || null;
+    this.onTossLaunched = options.onTossLaunched || null;
+
+    this.stamps = [];
+    this.projectiles = [];
+    this.particles = [];
+    this.discoveredMixes = new Map(); // key -> { recipe, count, lastAt }
+    this.latestMix = null;
+    this.editionNumber = options.editionNumber || 1;
+    this.playerModeLabel = '1P SOLO';
+    this.tossCount = 0;
+    this.overlapCount = 0;
+    this.clock = 0;
+    this._idSeq = 1;
+    this._shapeCursor = 0;
+  }
+
+  /**
+   * 视口尺寸变化时等比平移映射现有印记，避免切换横竖屏时图形错位出界
+   */
+  resize(nextWidth, nextHeight) {
+    if (!nextWidth || !nextHeight) return;
+    if (nextWidth === this.width && nextHeight === this.height) return;
+
+    const sx = nextWidth / this.width;
+    const sy = nextHeight / this.height;
+    const sr = Math.sqrt(sx * sy);
+
+    for (const st of this.stamps) {
+      st.x = clamp(st.x * sx, 36, nextWidth - 36);
+      st.y = clamp(st.y * sy, 36, nextHeight - 36);
+      st.radius = clamp(st.radius * sr, 34, Math.min(nextWidth, nextHeight) * 0.23);
+      st.spriteDirty = true;
+    }
+
+    for (const p of this.projectiles) {
+      p.startX *= sx;
+      p.startY *= sy;
+      p.targetX = clamp(p.targetX * sx, 36, nextWidth - 36);
+      p.targetY = clamp(p.targetY * sy, 36, nextHeight - 36);
+    }
+
+    this.width = nextWidth;
+    this.height = nextHeight;
+  }
+
+  setPlayerMode(label) {
+    this.playerModeLabel = label || '1P SOLO';
+  }
+
+  /**
+   * 发起一次重力抛物甩抛
+   * 支持：触屏/鼠标滑动、轻点直抛、摄像头抛物、体感甩抛与模拟多人
+   */
+  launchToss({
+    colorId,
+    startX,
+    startY,
+    vx = 0,
+    vy = -780,
+    targetX = null,
+    targetY = null,
+    energy = null,
+    source = 'manual'
+  }) {
+    const kendama = KENDAMA_MAP[colorId] || KENDAMAS[0];
+    const safeStartX = Number.isFinite(startX) ? startX : this.width * 0.5;
+    const safeStartY = Number.isFinite(startY) ? startY : this.height * 0.86;
+    const safeVx = Number.isFinite(vx) ? clamp(vx, -1400, 1400) : 0;
+    const safeVy = Number.isFinite(vy) ? clamp(vy, -1800, 600) : -780;
+
+    // 计算抛物能量 [0.25, 1.0]
+    const speed = Math.hypot(safeVx, safeVy);
+    const computedEnergy = energy != null
+      ? clamp(energy, 0.2, 1.0)
+      : clamp(speed / 1250, 0.28, 1.0);
+
+    // 决定印章尺寸与形态（展陈级饱满比例）
+    const baseMin = Math.min(this.width, this.height);
+    const radius = clamp(
+      baseMin * (0.125 + computedEnergy * 0.068 + (Math.random() - 0.5) * 0.025),
+      44,
+      baseMin * 0.22
+    );
+
+    const marginX = Math.max(58, radius * 0.85);
+    const marginY = Math.max(58, radius * 0.85);
+
+    // 计算目标落点：若未显式指定则按抛物速度矢量自然映射进画纸安全区
+    let landX = targetX;
+    let landY = targetY;
+    if (!Number.isFinite(landX) || !Number.isFinite(landY)) {
+      const flightScale = 0.36 + computedEnergy * 0.24;
+      landX = safeStartX + safeVx * flightScale + (Math.random() - 0.5) * 44;
+      landY = safeStartY + safeVy * flightScale + (Math.random() - 0.5) * 38;
+    }
+
+    // 轻微防重叠中心堆叠：若与已有印记圆心几乎完全重合，柔偏移出优雅局部交叠
+    const tooClose = this.stamps.find((st) => Math.hypot(st.x - landX, st.y - landY) < 28);
+    if (tooClose) {
+      const ang = Math.random() * Math.PI * 2;
+      const shift = Math.min(radius * 0.52, 42);
+      landX += Math.cos(ang) * shift;
+      landY += Math.sin(ang) * shift;
+    }
+
+    landX = clamp(landX, marginX, this.width - marginX);
+    landY = clamp(landY, marginY, this.height - marginY);
+
+    // 挑选形态：偏向该剑玉偏好形态，同时避免连续两次完全同形
+    const pool = kendama.preferredShapes || SHAPE_TYPES;
+    const shapeType = pool[(this._shapeCursor++ + Math.floor(Math.random() * 2)) % pool.length];
+
+    const duration = clamp(0.42 + computedEnergy * 0.26, 0.38, 0.74);
+    const arcHeight = clamp(90 + computedEnergy * 165, 85, this.height * 0.42);
+
+    const proj = {
+      id: this._idSeq++,
+      colorId: kendama.id,
+      hex: kendama.hex,
+      shapeType,
+      radius,
+      startX: clamp(safeStartX, 16, this.width - 16),
+      startY: clamp(safeStartY, 16, this.height + 40),
+      targetX: landX,
+      targetY: landY,
+      x: safeStartX,
+      y: safeStartY,
+      arcHeight,
+      duration,
+      elapsed: 0,
+      spin: (Math.random() - 0.5) * 0.9,
+      targetRotation: (Math.random() - 0.5) * 0.58,
+      energy: computedEnergy,
+      source,
+      trail: []
+    };
+
+    this.projectiles.push(proj);
+    this.tossCount += 1;
+
+    if (this.onTossLaunched) {
+      this.onTossLaunched(proj);
+    }
+
+    return proj;
+  }
+
+  /**
+   * 检测新印记与所有已有异色印记的重叠情况
+   */
+  detectOverlaps(newStamp, existingStamps = this.stamps) {
+    const matches = [];
+    for (const other of existingStamps) {
+      if (other.id === newStamp.id) continue;
+      if (other.colorId === newStamp.colorId) continue;
+
+      const dx = newStamp.x - other.x;
+      const dy = newStamp.y - other.y;
+      const dist = Math.hypot(dx, dy);
+      const threshold = (newStamp.radius + other.radius) * 0.88;
+
+      if (dist < threshold) {
+        const overlapRatio = 1 - dist / threshold;
+        matches.push({
+          other,
+          dist,
+          overlapRatio,
+          midX: (newStamp.x + other.x) * 0.5,
+          midY: (newStamp.y + other.y) * 0.5
+        });
+      }
+    }
+
+    matches.sort((a, b) => b.overlapRatio - a.overlapRatio);
+    return matches;
+  }
+
+  /**
+   * 落地定影并处理叠印配色与表情反馈
+   */
+  _commitProjectile(proj) {
+    const mood = FACE_MOODS[Math.floor(Math.random() * FACE_MOODS.length)];
+    const seed = (proj.id * 7919 + Math.floor(proj.targetX * 13) + Math.floor(proj.targetY * 31)) >>> 0;
+
+    const stamp = {
+      id: proj.id,
+      colorId: proj.colorId,
+      hex: proj.hex,
+      shapeType: proj.shapeType,
+      x: proj.targetX,
+      y: proj.targetY,
+      radius: proj.radius,
+      rotation: proj.targetRotation,
+      seed,
+      mood,
+      // 落纸阻尼软弹动画状态
+      springPhase: 0,
+      scaleX: 1.24,
+      scaleY: 0.78,
+      scaleVelX: 0,
+      scaleVelY: 0,
+      breathOffset: Math.random() * Math.PI * 2,
+      blinkTimer: 1.8 + Math.random() * 3.8,
+      blinkElapsed: 0,
+      reactionTimer: 0,
+      sprite: null,
+      spriteDirty: true
+    };
+
+    const overlaps = this.detectOverlaps(stamp, this.stamps);
+
+    this.stamps.push(stamp);
+    if (this.stamps.length > MAX_STAMPS) {
+      this.stamps.shift();
+    }
+
+    // 落纸细微墨点飞溅
+    this._spawnParticles(stamp.x, stamp.y, stamp.hex, 7, stamp.radius * 0.45);
+
+    let primaryRecipe = null;
+    if (overlaps.length > 0) {
+      this.overlapCount += overlaps.length;
+      const top = overlaps[0];
+      primaryRecipe = getMixRecipe(stamp.colorId, top.other.colorId);
+
+      if (primaryRecipe) {
+        this.latestMix = primaryRecipe;
+        const prev = this.discoveredMixes.get(primaryRecipe.key);
+        this.discoveredMixes.set(primaryRecipe.key, {
+          recipe: primaryRecipe,
+          count: (prev ? prev.count : 0) + 1,
+          lastAt: this.clock
+        });
+
+        // 双方微弹 + 惊喜笑脸反馈 + 混色火花微粒
+        stamp.reactionTimer = 1.65;
+        for (const hit of overlaps.slice(0, 3)) {
+          hit.other.reactionTimer = 1.65;
+          hit.other.scaleX = 1.14;
+          hit.other.scaleY = 0.88;
+        }
+        this._spawnParticles(top.midX, top.midY, primaryRecipe.swatch, 12, 26);
+
+        if (this.onOverlap) {
+          this.onOverlap({ stamp, other: top.other, recipe: primaryRecipe, midX: top.midX, midY: top.midY });
+        }
+      }
+    }
+
+    if (this.onStampLanded) {
+      this.onStampLanded({ stamp, primaryRecipe });
+    }
+
+    return { stamp, overlaps, primaryRecipe };
+  }
+
+  _spawnParticles(x, y, hex, count, spread) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.6;
+      const spd = 42 + Math.random() * 110;
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * spread * 0.3,
+        y: y + (Math.random() - 0.5) * spread * 0.3,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 24,
+        r: 2.2 + Math.random() * 3.4,
+        hex,
+        life: 0,
+        maxLife: 0.45 + Math.random() * 0.35
+      });
+    }
+  }
+
+  /**
+   * 轻触画布上已有图形触发柔和果冻互动，不改变版画构图
+   */
+  pokeAt(x, y) {
+    for (let i = this.stamps.length - 1; i >= 0; i--) {
+      const st = this.stamps[i];
+      if (Math.hypot(x - st.x, y - st.y) <= st.radius * 0.96) {
+        st.scaleX = 1.16;
+        st.scaleY = 0.86;
+        st.reactionTimer = 1.15;
+        return st;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 推进一帧仿真（dt 单位秒）
+   */
+  step(dt) {
+    const safeDt = clamp(dt, 0.001, 0.05);
+    this.clock += safeDt;
+
+    // 1. 更新飞行中抛物线剑玉
+    const remaining = [];
+    for (const p of this.projectiles) {
+      p.elapsed += safeDt;
+      const t = clamp(p.elapsed / p.duration, 0, 1);
+
+      // 水平匀速缓动 + 竖直抛物弧线
+      const easeX = 1 - Math.pow(1 - t, 1.35);
+      const linearY = p.startY + (p.targetY - p.startY) * t;
+      const parabola = 4 * t * (1 - t) * p.arcHeight;
+
+      p.x = p.startX + (p.targetX - p.startX) * easeX;
+      p.y = linearY - parabola;
+
+      p.trail.push({ x: p.x, y: p.y, t });
+      if (p.trail.length > 14) p.trail.shift();
+
+      if (t >= 1) {
+        this._commitProjectile(p);
+      } else {
+        remaining.push(p);
+      }
+    }
+    this.projectiles = remaining;
+
+    // 2. 更新已定印图形阻尼弹簧与眨眼/表情计时
+    const stiffness = 195;
+    const damping = 13.5;
+    for (const st of this.stamps) {
+      const ax = (1 - st.scaleX) * stiffness - st.scaleVelX * damping;
+      const ay = (1 - st.scaleY) * stiffness - st.scaleVelY * damping;
+      st.scaleVelX += ax * safeDt;
+      st.scaleVelY += ay * safeDt;
+      st.scaleX += st.scaleVelX * safeDt;
+      st.scaleY += st.scaleVelY * safeDt;
+
+      if (st.reactionTimer > 0) {
+        st.reactionTimer = Math.max(0, st.reactionTimer - safeDt);
+      }
+
+      st.blinkTimer -= safeDt;
+      if (st.blinkTimer <= 0) {
+        st.blinkElapsed += safeDt;
+        if (st.blinkElapsed >= 0.14) {
+          st.blinkElapsed = 0;
+          st.blinkTimer = 2.6 + Math.random() * 4.4;
+        }
+      }
+    }
+
+    // 3. 更新墨点微粒
+    const aliveParticles = [];
+    for (const pt of this.particles) {
+      pt.life += safeDt;
+      if (pt.life < pt.maxLife) {
+        pt.x += pt.vx * safeDt;
+        pt.y += pt.vy * safeDt;
+        pt.vy += 180 * safeDt;
+        pt.vx *= 0.96;
+        aliveParticles.push(pt);
+      }
+    }
+    this.particles = aliveParticles;
+  }
+
+  /**
+   * 序列化当前作品（用于本地档案持久化与随时无损重绘双格式出票）
+   */
+  serializeArtwork() {
+    return {
+      width: this.width,
+      height: this.height,
+      editionNumber: this.editionNumber,
+      playerModeLabel: this.playerModeLabel,
+      tossCount: this.tossCount,
+      overlapCount: this.overlapCount,
+      latestMixKey: this.latestMix ? this.latestMix.key : null,
+      mixSummary: Array.from(this.discoveredMixes.values())
+        .sort((a, b) => b.count - a.count)
+        .map((m) => ({
+          key: m.recipe.key,
+          fromAId: m.recipe.fromA.id,
+          fromBId: m.recipe.fromB.id,
+          name: m.recipe.name,
+          mood: m.recipe.mood,
+          swatch: m.recipe.swatch,
+          count: m.count
+        })),
+      stamps: this.stamps.map((st) => ({
+        id: st.id,
+        colorId: st.colorId,
+        hex: st.hex,
+        shapeType: st.shapeType,
+        x: st.x,
+        y: st.y,
+        radius: st.radius,
+        rotation: st.rotation,
+        seed: st.seed,
+        mood: st.mood
+      }))
+    };
+  }
+
+  reset({ incrementEdition = false } = {}) {
+    this.stamps = [];
+    this.projectiles = [];
+    this.particles = [];
+    this.discoveredMixes.clear();
+    this.latestMix = null;
+    this.tossCount = 0;
+    this.overlapCount = 0;
+    if (incrementEdition) {
+      this.editionNumber += 1;
+    }
+  }
+}
+
+/* ---- src/js/renderer.js ---- */
+/**
+ * 叠抛 OVERTOSS — 分层 Risograph 棉纸版画渲染器
+ * Layer 1: 缓存暖棉纸肌理底板
+ * Layer 2: 独立离线 Multiply 油墨叠印层（纯白底 + 正片叠底，避免叠色发灰）
+ * Layer 3: 深炭墨色表情、飞行抛物球体、虚线瞄准弧与墨点微粒
+ */
+
+
+let cachedPaperTile = null;
+
+/**
+ * 程序化生成暖米白手工棉纸纤维纹理块
+ */
+function getPaperTextureTile() {
+  if (cachedPaperTile) return cachedPaperTile;
+  if (typeof document === 'undefined') return null;
+
+  const size = 220;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const rng = createSeededRng(884813);
+
+  ctx.fillStyle = '#FAF8F3';
+  ctx.fillRect(0, 0, size, size);
+
+  // 柔和微粒纸面质感
+  for (let i = 0; i < 1600; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const warm = rng() > 0.5;
+    ctx.fillStyle = warm ? 'rgba(182, 168, 148, 0.08)' : 'rgba(255, 255, 255, 0.25)';
+    ctx.fillRect(x, y, 1.4, 1.4);
+  }
+
+  // 极细棉纤维短绒
+  ctx.lineWidth = 0.65;
+  for (let i = 0; i < 90; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const ang = rng() * Math.PI * 2;
+    const len = 3 + rng() * 8;
+    ctx.strokeStyle = rng() > 0.4 ? 'rgba(165, 152, 134, 0.085)' : 'rgba(255, 252, 245, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+
+  cachedPaperTile = c;
+  return c;
+}
+class RisographRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.dpr = 1;
+    this.width = 960;
+    this.height = 640;
+
+    // 独立油墨叠印离线层
+    this.inkCanvas = document.createElement('canvas');
+    this.inkCtx = this.inkCanvas.getContext('2d');
+    this.paperPattern = null;
+  }
+
+  resize(logicalWidth, logicalHeight, dpr = window.devicePixelRatio || 1) {
+    this.width = Math.max(240, Math.round(logicalWidth));
+    this.height = Math.max(220, Math.round(logicalHeight));
+    this.dpr = Math.min(2, Math.max(1, dpr));
+
+    this.canvas.width = Math.round(this.width * this.dpr);
+    this.canvas.height = Math.round(this.height * this.dpr);
+    this.canvas.style.width = `${this.width}px`;
+    this.canvas.style.height = `${this.height}px`;
+
+    this.inkCanvas.width = this.canvas.width;
+    this.inkCanvas.height = this.canvas.height;
+
+    const tile = getPaperTextureTile();
+    if (tile) {
+      this.paperPattern = this.ctx.createPattern(tile, 'repeat');
+    }
+  }
+
+  /**
+   * 渲染完整一帧
+   */
+  render(engine, dragPreview = null) {
+    const ctx = this.ctx;
+    const inkCtx = this.inkCtx;
+    const w = this.width;
+    const h = this.height;
+
+    // 1. 绘制暖米白棉纸底板
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (this.paperPattern) {
+      ctx.fillStyle = this.paperPattern;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      ctx.fillStyle = '#FAF8F3';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // 2. 在独立油墨层执行正片叠底（Multiply）
+    inkCtx.save();
+    inkCtx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    inkCtx.globalCompositeOperation = 'source-over';
+    inkCtx.fillStyle = '#FFFFFF';
+    inkCtx.fillRect(0, 0, w, h);
+    inkCtx.globalCompositeOperation = 'multiply';
+
+    for (const st of engine.stamps) {
+      if (!st.sprite || st.spriteDirty) {
+        st.sprite = createStampSprite({
+          shapeType: st.shapeType,
+          hex: st.hex,
+          radius: st.radius,
+          seed: st.seed,
+          scale: this.dpr
+        });
+        st.spriteDirty = false;
+      }
+
+      const breath = 1 + Math.sin(engine.clock * 2.1 + st.breathOffset) * 0.011;
+      const sx = st.scaleX * breath;
+      const sy = st.scaleY * (2 - breath);
+
+      inkCtx.save();
+      inkCtx.translate(st.x, st.y);
+      inkCtx.rotate(st.rotation);
+      inkCtx.scale(sx, sy);
+      inkCtx.drawImage(
+        st.sprite.canvas,
+        -st.sprite.halfSize,
+        -st.sprite.halfSize,
+        st.sprite.logicalSize,
+        st.sprite.logicalSize
+      );
+      inkCtx.restore();
+    }
+    inkCtx.restore();
+
+    // 3. 将油墨叠印层正片叠底合入棉纸底板
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.94;
+    ctx.drawImage(this.inkCanvas, 0, 0, w, h);
+    ctx.restore();
+
+    // 4. 在叠印之上绘制清晰的炭墨色拟人表情
+    for (const st of engine.stamps) {
+      const breath = 1 + Math.sin(engine.clock * 2.1 + st.breathOffset) * 0.011;
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.scale(st.scaleX * breath, st.scaleY * (2 - breath));
+      drawStampFace(ctx, {
+        shapeType: st.shapeType,
+        radius: st.radius,
+        mood: st.mood,
+        isBlinking: st.blinkTimer <= 0,
+        isReacting: st.reactionTimer > 0,
+        rotation: st.rotation
+      });
+      ctx.restore();
+    }
+
+    // 5. 绘制拖拽/上滑瞄准抛物预览虚线
+    if (dragPreview && dragPreview.active) {
+      this._drawDragPreview(ctx, dragPreview);
+    }
+
+    // 6. 绘制空中飞行中的剑玉球与尾迹
+    for (const p of engine.projectiles) {
+      this._drawProjectile(ctx, p);
+    }
+
+    // 7. 绘制落印/叠印细碎墨点微粒
+    for (const pt of engine.particles) {
+      const alpha = Math.max(0, 1 - pt.life / pt.maxLife) * 0.85;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.hex;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r * (1 - pt.life / pt.maxLife * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  _drawDragPreview(ctx, drag) {
+    const kendama = KENDAMA_MAP[drag.colorId];
+    if (!kendama) return;
+
+    const dx = drag.currentX - drag.startX;
+    const dy = drag.currentY - drag.startY;
+    const dist = Math.hypot(dx, dy);
+
+    ctx.save();
+    // 软抛物指示虚线（从手指起始/当前点沿预测抛出方向延伸）
+    if (dist > 14) {
+      const vx = drag.previewVx;
+      const vy = drag.previewVy;
+      const targetX = Math.max(48, Math.min(this.width - 48, drag.startX + vx * 0.48));
+      const targetY = Math.max(48, Math.min(this.height - 48, drag.startY + vy * 0.48));
+      const arcH = Math.min(180, Math.max(60, Math.hypot(vx, vy) * 0.14));
+
+      ctx.strokeStyle = kendama.hex;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([5, 7]);
+      ctx.beginPath();
+      const steps = 16;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const px = drag.currentX + (targetX - drag.currentX) * t;
+        const py = drag.currentY + (targetY - drag.currentY) * t - 4 * t * (1 - t) * arcH;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 预测落点柔和光圈
+      ctx.beginPath();
+      ctx.arc(targetX, targetY, 16, 0, Math.PI * 2);
+      ctx.fillStyle = kendama.hex;
+      ctx.globalAlpha = 0.18;
+      ctx.fill();
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    // 手指处实时拖拽剑玉小玉球
+    const ballR = 16 + Math.min(8, dist * 0.04);
+    const grad = ctx.createRadialGradient(
+      drag.currentX - ballR * 0.3,
+      drag.currentY - ballR * 0.3,
+      ballR * 0.15,
+      drag.currentX,
+      drag.currentY,
+      ballR
+    );
+    grad.addColorStop(0, kendama.ballLight);
+    grad.addColorStop(1, kendama.hex);
+
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(drag.currentX, drag.currentY, ballR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawProjectile(ctx, p) {
+    const t = Math.min(1, p.elapsed / p.duration);
+    const kendama = KENDAMA_MAP[p.colorId];
+
+    // 柔和抛物尾迹圆点
+    ctx.save();
+    for (let i = 0; i < p.trail.length; i++) {
+      const pt = p.trail[i];
+      const ratio = (i + 1) / p.trail.length;
+      ctx.globalAlpha = ratio * 0.34;
+      ctx.fillStyle = p.hex;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4 + ratio * 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 投影在纸面的温柔落影
+    const shadowScale = 0.45 + 0.55 * (1 - 4 * t * (1 - t));
+    ctx.globalAlpha = 0.11 * shadowScale;
+    ctx.fillStyle = '#4B3F39';
+    ctx.beginPath();
+    ctx.ellipse(p.targetX, p.targetY + 8, p.radius * 0.45 * shadowScale, p.radius * 0.18 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 飞行中的剑玉球（临近落点时温柔舒展放大）
+    const orbR = 18 + (p.radius * 0.42 - 18) * Math.pow(t, 1.8) + 8 * Math.sin(t * Math.PI);
+    const grad = ctx.createRadialGradient(p.x - orbR * 0.28, p.y - orbR * 0.28, orbR * 0.1, p.x, p.y, orbR);
+    grad.addColorStop(0, kendama ? kendama.ballLight : '#FFFFFF');
+    grad.addColorStop(1, p.hex);
+
+    ctx.globalAlpha = 0.96;
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, orbR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 飞行中惊讶小表情
+    drawStampFace(ctx, {
+      shapeType: 'organicCircle',
+      radius: orbR * 1.45,
+      mood: 'surprised',
+      isBlinking: false,
+      isReacting: false,
+      rotation: p.spin * t
+    });
+
+    ctx.restore();
+  }
+}
+
+/* ---- src/js/audio.js ---- */
+/**
+ * 叠抛 OVERTOSS — 纯 Web Audio API 合成声音引擎（零外部音频资源依赖）
+ * 木质剑玉轻磕、甩抛柔风、落印五声音阶马林巴、叠印双音和弦与出票走纸声
+ */
+class SoundEngine {
+  constructor() {
+    this.enabled = true;
+    this.ctx = null;
+  }
+
+  _ensureContext() {
+    if (!this.enabled) return null;
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    if (!this.ctx) {
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  unlock() {
+    this._ensureContext();
+  }
+
+  setEnabled(flag) {
+    this.enabled = Boolean(flag);
+    if (this.enabled) {
+      this._ensureContext();
+    }
+  }
+
+  /**
+   * 拿起 / 放回剑玉的清脆木球磕击声
+   */
+  playWoodClack(isPutDown = false) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+
+    osc.type = 'triangle';
+    const base = isPutDown ? 520 : 680;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.42, now + 0.055);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(isPutDown ? 900 : 1250, now);
+    filter.Q.setValueAtTime(2.6, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  /**
+   * 甩抛起飞时的轻柔气流呼啸声
+   */
+  playTossWhoosh(energy = 0.6) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const dur = 0.16 + energy * 0.08;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * 0.5;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(340, now);
+    filter.frequency.exponentialRampToValueAtTime(860 + energy * 520, now + dur * 0.75);
+    filter.Q.setValueAtTime(1.8, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.08 + energy * 0.05, now + dur * 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    noise.start(now);
+    noise.stop(now + dur + 0.02);
+  }
+
+  /**
+   * 落纸定影：低频柔印闷响 + 对应剑玉音高马林巴轻音
+   */
+  playStamp(colorId) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const k = KENDAMA_MAP[colorId];
+    const freq = k ? k.noteFreq : 329.63;
+    const now = ctx.currentTime;
+
+    // 纸面柔压低频
+    const thump = ctx.createOscillator();
+    const thumpGain = ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(150, now);
+    thump.frequency.exponentialRampToValueAtTime(58, now + 0.08);
+    thumpGain.gain.setValueAtTime(0.14, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    thump.connect(thumpGain);
+    thumpGain.connect(ctx.destination);
+    thump.start(now);
+    thump.stop(now + 0.1);
+
+    // 温柔音阶余韵
+    this._playMarimbaNote(ctx, freq, now, 0.13, 0.34);
+  }
+
+  /**
+   * 叠印触发双音和弦与高八度微晶铃音
+   */
+  playOverlapChord(colorIdA, colorIdB) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const kA = KENDAMA_MAP[colorIdA];
+    const kB = KENDAMA_MAP[colorIdB];
+    const fA = kA ? kA.noteFreq : 329.63;
+    const fB = kB ? kB.noteFreq : 440.0;
+    const now = ctx.currentTime;
+
+    this._playMarimbaNote(ctx, fA * 1.5, now + 0.02, 0.09, 0.45);
+    this._playMarimbaNote(ctx, fB * 2.0, now + 0.07, 0.08, 0.52);
+  }
+
+  /**
+   * 出票走纸与展厅完成铃音
+   */
+  playTicketPrint() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    // 走纸细微齿轮质感
+    for (let i = 0; i < 6; i++) {
+      const t = now + i * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(160 + i * 18, t);
+      gain.gain.setValueAtTime(0.018, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.04);
+    }
+
+    // 温暖三和弦收尾
+    this._playMarimbaNote(ctx, 523.25, now + 0.34, 0.11, 0.42);
+    this._playMarimbaNote(ctx, 659.25, now + 0.42, 0.11, 0.48);
+    this._playMarimbaNote(ctx, 783.99, now + 0.5, 0.12, 0.62);
+  }
+
+  _playMarimbaNote(ctx, freq, startTime, volume, duration) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, startTime);
+
+    gain.gain.setValueAtTime(0.001, startTime);
+    gain.gain.linearRampToValueAtTime(volume, startTime + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.02);
+  }
+}
+
+/* ---- src/js/inputs/cameraTracker.js ---- */
+/**
+ * 叠抛 OVERTOSS — 摄像头实时追球引擎
+ * 支持：
+ * 1) 选色追实球（HSV 色彩聚类，支持点按画面取色或自动匹配当前剑玉）
+ * 2) 动态抛物追踪（帧差法，无需实体彩色剑玉，挥手/抛小物即可玩）
+ * 3) 手机端前后摄一键切换（user / environment）
+ */
+
+function rgbToHsv(r, g, b) {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === rn) h = 60 * (((gn - bn) / d) % 6);
+    else if (max === gn) h = 60 * ((bn - rn) / d + 2);
+    else h = 60 * ((rn - gn) / d + 4);
+  }
+  if (h < 0) h += 360;
+  const s = max === 0 ? 0 : d / max;
+  return { h, s, v: max };
+}
+
+function hueDiff(h1, h2) {
+  const diff = Math.abs(h1 - h2);
+  return Math.min(diff, 360 - diff);
+}
+class CameraTracker {
+  constructor({ videoEl, overlayCanvas, onToss, onStatus }) {
+    this.videoEl = videoEl;
+    this.overlayCanvas = overlayCanvas;
+    this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
+    this.onToss = onToss || (() => {});
+    this.onStatus = onStatus || (() => {});
+
+    this.procW = 120;
+    this.procH = 90;
+    this.procCanvas = document.createElement('canvas');
+    this.procCanvas.width = this.procW;
+    this.procCanvas.height = this.procH;
+    this.procCtx = this.procCanvas.getContext('2d', { willReadFrequently: true });
+
+    this.active = false;
+    this.stream = null;
+    this.rafId = null;
+    this.facingMode = 'user'; // 'user' | 'environment'
+    this.mode = 'motion'; // 'motion' | 'color'
+    this.targetHsv = { h: 14, s: 0.54, v: 0.95 };
+    this.targetHex = '#F28E70';
+
+    this.prevGray = null;
+    this.smoothX = null;
+    this.smoothY = null;
+    this.lastFrameTime = 0;
+    this.risingPeakVy = 0;
+    this.risingVx = 0;
+    this.risingFrames = 0;
+    this.cooldownUntil = 0;
+    this.lastDetectedPos = null;
+  }
+
+  setMode(mode) {
+    this.mode = mode === 'color' ? 'color' : 'motion';
+    this.prevGray = null;
+    this.smoothX = null;
+    this.smoothY = null;
+    this.risingFrames = 0;
+    this.onStatus(this.mode === 'color' ? '追色模式：点预览画面可取球色' : '动态模式：向上挥手或抛球即可触发');
+  }
+
+  syncKendamaColor(colorId) {
+    const k = KENDAMA_MAP[colorId];
+    if (!k) return;
+    this.targetHsv = { ...k.hsvTarget };
+    this.targetHex = k.hex;
+  }
+
+  /**
+   * 点按摄像头画面取样目标球色（自动处理前置镜像）
+   */
+  sampleColorAt(normX, normY) {
+    if (!this.active || !this.videoEl || this.videoEl.readyState < 2) return null;
+    const mirror = this.facingMode === 'user';
+    const px = Math.floor((mirror ? 1 - normX : normX) * (this.procW - 1));
+    const py = Math.floor(normY * (this.procH - 1));
+
+    this.procCtx.drawImage(this.videoEl, 0, 0, this.procW, this.procH);
+    const radius = 3;
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    let count = 0;
+    const data = this.procCtx.getImageData(
+      Math.max(0, px - radius),
+      Math.max(0, py - radius),
+      Math.min(this.procW - Math.max(0, px - radius), radius * 2 + 1),
+      Math.min(this.procH - Math.max(0, py - radius), radius * 2 + 1)
+    ).data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      rSum += data[i];
+      gSum += data[i + 1];
+      bSum += data[i + 2];
+      count++;
+    }
+    if (!count) return null;
+
+    const r = Math.round(rSum / count);
+    const g = Math.round(gSum / count);
+    const b = Math.round(bSum / count);
+    this.targetHsv = rgbToHsv(r, g, b);
+    this.targetHex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    this.mode = 'color';
+    this.onStatus(`已锁定球色（色相 ${Math.round(this.targetHsv.h)}°），向上抛起试试`);
+    return this.targetHex;
+  }
+
+  async start(facingMode = this.facingMode) {
+    if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      const msg = '摄像头需要 HTTPS 安全链接（请通过在线 HTTPS 网址或 localhost 打开）';
+      this.onStatus(msg, true);
+      throw new Error(msg);
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const msg = '当前浏览器不支持摄像头接口，请使用手机系统浏览器或微信打开';
+      this.onStatus(msg, true);
+      throw new Error(msg);
+    }
+
+    this.stop();
+    this.facingMode = facingMode;
+
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: this.facingMode },
+          width: { ideal: 480 },
+          height: { ideal: 360 }
+        }
+      });
+    } catch (err) {
+      // 若指定前后摄失败，退回默认摄像头重试一次
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      } catch (fallbackErr) {
+        const msg = fallbackErr.name === 'NotAllowedError'
+          ? '未获得摄像头权限，请在浏览器设置中允许访问摄像头'
+          : '未能启动摄像头，请检查设备是否被占用';
+        this.onStatus(msg, true);
+        throw new Error(msg);
+      }
+    }
+
+    this.videoEl.srcObject = this.stream;
+    this.videoEl.playsInline = true;
+    this.videoEl.muted = true;
+    await this.videoEl.play();
+
+    this.active = true;
+    this.prevGray = null;
+    this.smoothX = null;
+    this.smoothY = null;
+    this.lastFrameTime = performance.now();
+    this.onStatus(this.mode === 'color' ? '追色中：把实体剑玉举入画面向上抛' : '动态追踪中：向上抛球或挥手触发叠印');
+
+    this._loop();
+  }
+
+  async toggleFacingMode() {
+    const next = this.facingMode === 'user' ? 'environment' : 'user';
+    if (this.active) {
+      await this.start(next);
+    } else {
+      this.facingMode = next;
+    }
+    return this.facingMode;
+  }
+
+  stop() {
+    this.active = false;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.stream) {
+      for (const track of this.stream.getTracks()) track.stop();
+      this.stream = null;
+    }
+    if (this.videoEl) {
+      this.videoEl.srcObject = null;
+    }
+    this.prevGray = null;
+    this.lastDetectedPos = null;
+  }
+
+  _loop() {
+    if (!this.active) return;
+    this.rafId = requestAnimationFrame(() => this._loop());
+
+    if (!this.videoEl || this.videoEl.readyState < 2) return;
+
+    const now = performance.now();
+    const dt = Math.max(0.016, Math.min(0.1, (now - this.lastFrameTime) / 1000));
+    this.lastFrameTime = now;
+
+    this.procCtx.drawImage(this.videoEl, 0, 0, this.procW, this.procH);
+    const frame = this.procCtx.getImageData(0, 0, this.procW, this.procH);
+    const detected = this.mode === 'color'
+      ? this._detectColorCentroid(frame.data)
+      : this._detectMotionCentroid(frame.data);
+
+    const mirror = this.facingMode === 'user';
+
+    if (detected) {
+      const nx = mirror ? 1 - detected.nx : detected.nx;
+      const ny = detected.ny;
+
+      if (this.smoothX == null) {
+        this.smoothX = nx;
+        this.smoothY = ny;
+      } else {
+        const prevX = this.smoothX;
+        const prevY = this.smoothY;
+        const alpha = 0.45;
+        this.smoothX += (nx - this.smoothX) * alpha;
+        this.smoothY += (ny - this.smoothY) * alpha;
+
+        const vx = (this.smoothX - prevX) / dt;
+        const vy = (this.smoothY - prevY) / dt; // 向上为负值
+
+        // 识别明显向上抛起的连续加速与顶点释放
+        if (vy < -0.52) {
+          this.risingFrames += 1;
+          this.risingPeakVy = Math.min(this.risingPeakVy, vy);
+          this.risingVx = this.risingVx * 0.6 + vx * 0.4;
+        } else if (this.risingFrames >= 2 && now >= this.cooldownUntil) {
+          const strength = Math.min(1, Math.max(0.32, Math.abs(this.risingPeakVy) / 2.2));
+          this.cooldownUntil = now + 560;
+          this.risingFrames = 0;
+          const fireVx = this.risingVx;
+          this.risingPeakVy = 0;
+          this.risingVx = 0;
+
+          this.onToss({
+            normX: this.smoothX,
+            normY: this.smoothY,
+            vx: fireVx,
+            vy: -Math.abs(strength),
+            energy: strength
+          });
+        } else if (vy > 0.15) {
+          this.risingFrames = 0;
+          this.risingPeakVy = 0;
+        }
+      }
+
+      this.lastDetectedPos = { nx: this.smoothX, ny: this.smoothY, weight: detected.weight };
+    } else {
+      this.risingFrames = 0;
+      this.risingPeakVy = 0;
+      this.lastDetectedPos = null;
+    }
+
+    this._drawOverlay(mirror);
+  }
+
+  _detectColorCentroid(data) {
+    const { h: th, s: ts, v: tv } = this.targetHsv;
+    const hTol = 26;
+    const minSat = Math.max(0.18, ts * 0.45);
+    const minVal = Math.max(0.22, tv * 0.4);
+
+    let sumX = 0;
+    let sumY = 0;
+    let count = 0;
+
+    for (let y = 0; y < this.procH; y += 2) {
+      for (let x = 0; x < this.procW; x += 2) {
+        const idx = (y * this.procW + x) * 4;
+        const hsv = rgbToHsv(data[idx], data[idx + 1], data[idx + 2]);
+        if (hsv.s >= minSat && hsv.v >= minVal && hueDiff(hsv.h, th) <= hTol) {
+          sumX += x;
+          sumY += y;
+          count++;
+        }
+      }
+    }
+
+    if (count < 10) return null;
+    return {
+      nx: (sumX / count) / this.procW,
+      ny: (sumY / count) / this.procH,
+      weight: Math.min(1, count / 120)
+    };
+  }
+
+  _detectMotionCentroid(data) {
+    const total = this.procW * this.procH;
+    const gray = new Uint8Array(total);
+    for (let i = 0; i < total; i++) {
+      const idx = i * 4;
+      gray[i] = (data[idx] * 77 + data[idx + 1] * 150 + data[idx + 2] * 29) >> 8;
+    }
+
+    if (!this.prevGray) {
+      this.prevGray = gray;
+      return null;
+    }
+
+    let sumX = 0;
+    let sumY = 0;
+    let sumW = 0;
+
+    for (let y = 2; y < this.procH - 2; y += 2) {
+      for (let x = 2; x < this.procW - 2; x += 2) {
+        const idx = y * this.procW + x;
+        const diff = Math.abs(gray[idx] - this.prevGray[idx]);
+        if (diff > 28) {
+          sumX += x * diff;
+          sumY += y * diff;
+          sumW += diff;
+        }
+      }
+    }
+
+    this.prevGray = gray;
+
+    if (sumW < 1800) return null;
+    return {
+      nx: (sumX / sumW) / this.procW,
+      ny: (sumY / sumW) / this.procH,
+      weight: Math.min(1, sumW / 18000)
+    };
+  }
+
+  _drawOverlay(mirror) {
+    if (!this.overlayCanvas || !this.overlayCtx) return;
+    const w = this.overlayCanvas.width;
+    const h = this.overlayCanvas.height;
+    const ctx = this.overlayCtx;
+    ctx.clearRect(0, 0, w, h);
+
+    if (this.videoEl) {
+      this.videoEl.style.transform = mirror ? 'scaleX(-1)' : 'none';
+    }
+
+    if (this.lastDetectedPos) {
+      const x = this.lastDetectedPos.nx * w;
+      const y = this.lastDetectedPos.ny * h;
+      const r = 12 + this.lastDetectedPos.weight * 12;
+
+      ctx.save();
+      ctx.strokeStyle = this.mode === 'color' ? this.targetHex : '#F28E70';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+/* ---- src/js/inputs/motionToss.js ---- */
+/**
+ * 叠抛 OVERTOSS — 手机专属「体感甩抛」加速度传感模块
+ * 兼容 iOS 13+ DeviceMotionEvent.requestPermission() 与 Android 原生传感
+ */
+
+const SENSITIVITY_THRESHOLDS = {
+  low: 17.5,
+  medium: 12.2,
+  high: 8.4
+};
+class MotionTossController {
+  constructor({ onToss, onGauge, onStatus }) {
+    this.onToss = onToss || (() => {});
+    this.onGauge = onGauge || (() => {});
+    this.onStatus = onStatus || (() => {});
+
+    this.active = false;
+    this.sensitivity = 'medium';
+    this.cooldownUntil = 0;
+    this.grav = { x: 0, y: 0, z: 0 };
+    this.hasEventData = false;
+    this._boundHandler = this._handleMotion.bind(this);
+  }
+
+  static isSupported() {
+    return typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
+  }
+
+  setSensitivity(level) {
+    if (SENSITIVITY_THRESHOLDS[level]) {
+      this.sensitivity = level;
+    }
+  }
+
+  async start() {
+    if (!MotionTossController.isSupported()) {
+      const msg = '当前设备未检测到运动传感器，请在手机端体验体感甩抛';
+      this.onStatus(msg, true);
+      throw new Error(msg);
+    }
+
+    if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      const msg = '体感传感器需要 HTTPS 链接，请使用在线 HTTPS 地址打开';
+      this.onStatus(msg, true);
+      throw new Error(msg);
+    }
+
+    // iOS 13+ 必须在用户点击手势内显式申请权限
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      const perm = await DeviceMotionEvent.requestPermission();
+      if (perm !== 'granted') {
+        const msg = '未授权运动与方向传感器，请允许后重试';
+        this.onStatus(msg, true);
+        throw new Error(msg);
+      }
+    }
+
+    this.active = true;
+    this.hasEventData = false;
+    window.addEventListener('devicemotion', this._boundHandler, { passive: true });
+    this.onStatus('体感已就绪：手握手机向上轻甩，像抛起一颗剑玉');
+
+    // 若 1.8 秒后依然没有任何传感器数据（如台式机浏览器），给出温和提示
+    setTimeout(() => {
+      if (this.active && !this.hasEventData) {
+        this.onStatus('当前电脑端无加速度计，请用手机打开 HTTPS 链接体验甩抛', false);
+      }
+    }, 1800);
+  }
+
+  stop() {
+    this.active = false;
+    window.removeEventListener('devicemotion', this._boundHandler);
+    this.onGauge(0);
+  }
+
+  _handleMotion(e) {
+    if (!this.active) return;
+    const acc = e.acceleration;
+    const accG = e.accelerationIncludingGravity;
+    if (!acc && !accG) return;
+
+    let lx = 0;
+    let ly = 0;
+    let lz = 0;
+
+    if (acc && acc.x != null && acc.y != null && acc.z != null) {
+      lx = acc.x;
+      ly = acc.y;
+      lz = acc.z;
+    } else if (accG && accG.x != null) {
+      // 一阶低通滤出重力，差值作为纯线性加速度
+      const alpha = 0.8;
+      this.grav.x = alpha * this.grav.x + (1 - alpha) * (accG.x || 0);
+      this.grav.y = alpha * this.grav.y + (1 - alpha) * (accG.y || 0);
+      this.grav.z = alpha * this.grav.z + (1 - alpha) * (accG.z || 0);
+      lx = (accG.x || 0) - this.grav.x;
+      ly = (accG.y || 0) - this.grav.y;
+      lz = (accG.z || 0) - this.grav.z;
+    } else {
+      return;
+    }
+
+    this.hasEventData = true;
+    const mag = Math.hypot(lx, ly, lz);
+    const threshold = SENSITIVITY_THRESHOLDS[this.sensitivity] || 12.2;
+    const gauge = Math.min(1, mag / (threshold * 1.45));
+    this.onGauge(gauge);
+
+    const now = performance.now();
+    if (mag >= threshold && now >= this.cooldownUntil) {
+      this.cooldownUntil = now + 620;
+      const energy = Math.min(1, Math.max(0.36, mag / (threshold * 2.1)));
+      // 结合手腕侧倾方向决定落点左右偏移
+      const tiltX = accG && accG.x != null ? Math.max(-1, Math.min(1, -accG.x / 8)) : (Math.random() - 0.5) * 0.8;
+      this.onToss({
+        tiltX,
+        energy
+      });
+    }
+  }
+}
+
+/* ---- src/js/inputs/coplaySimulator.js ---- */
+/**
+ * 叠抛 OVERTOSS — 模拟多人同抛协同调度器
+ * 虚拟 2P / 3P 伙伴以自然节律抛入互补剑玉色，引导自然叠印与混色发现
+ */
+class CoplaySimulator {
+  constructor({ engine, onSimulatedToss }) {
+    this.engine = engine;
+    this.onSimulatedToss = onSimulatedToss || (() => {});
+    this.active = false;
+    this._timer = null;
+    this._turn = 0;
+  }
+
+  start(currentHeldColorId) {
+    if (this.active) return;
+    this.active = true;
+    this.engine.setPlayerMode('3P CO-OP');
+
+    // 启动后 320ms 立即来一发伙伴共抛，给用户即时反馈
+    this._scheduleNext(320, currentHeldColorId);
+  }
+
+  stop() {
+    this.active = false;
+    if (this._timer) {
+      clearTimeout(this._timer);
+      this._timer = null;
+    }
+    this.engine.setPlayerMode('1P SOLO');
+  }
+
+  _scheduleNext(delayMs, avoidColorId) {
+    if (!this.active) return;
+    this._timer = setTimeout(() => {
+      if (!this.active) return;
+      this._fireOne(avoidColorId);
+      const nextDelay = 1150 + Math.random() * 1250;
+      this._scheduleNext(nextDelay, null);
+    }, delayMs);
+  }
+
+  _fireOne(avoidColorId) {
+    const w = this.engine.width;
+    const h = this.engine.height;
+
+    // 优先选择与当前画布最近印记不同的颜色，增强叠印层次
+    const lastStamp = this.engine.stamps[this.engine.stamps.length - 1];
+    const candidates = KENDAMAS.filter(
+      (k) => k.id !== avoidColorId && (!lastStamp || k.id !== lastStamp.colorId)
+    );
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)] || KENDAMAS[this._turn % KENDAMAS.length];
+    this._turn += 1;
+
+    // 从左右两侧或底部偏角优雅抛入
+    const side = this._turn % 3;
+    let startX = w * (0.2 + Math.random() * 0.6);
+    let startY = h * 0.94;
+    if (side === 1) {
+      startX = w * 0.06;
+      startY = h * (0.55 + Math.random() * 0.32);
+    } else if (side === 2) {
+      startX = w * 0.94;
+      startY = h * (0.55 + Math.random() * 0.32);
+    }
+
+    // 55% 概率在已有异色印记外缘产生轻盈局部叠印，45% 概率向空白留白区自然铺展构图
+    let targetX = w * (0.15 + Math.random() * 0.70);
+    let targetY = h * (0.17 + Math.random() * 0.66);
+    const diffStamps = this.engine.stamps.filter((s) => s.colorId !== chosen.id);
+    if (diffStamps.length > 0 && Math.random() < 0.55) {
+      // 优先挑选周围邻居较少的印记，避免多色糊成一团
+      const ranked = [...diffStamps].sort((a, b) => {
+        const na = this.engine.stamps.filter((s) => Math.hypot(s.x - a.x, s.y - a.y) < a.radius * 1.4).length;
+        const nb = this.engine.stamps.filter((s) => Math.hypot(s.x - b.x, s.y - b.y) < b.radius * 1.4).length;
+        return na - nb;
+      });
+      const anchor = ranked[Math.floor(Math.random() * Math.min(3, ranked.length))];
+      const ang = Math.random() * Math.PI * 2;
+      const dist = anchor.radius * (1.02 + Math.random() * 0.42);
+      targetX = anchor.x + Math.cos(ang) * dist;
+      targetY = anchor.y + Math.sin(ang) * dist;
+    }
+
+    const energy = 0.42 + Math.random() * 0.44;
+    const proj = this.engine.launchToss({
+      colorId: chosen.id,
+      startX,
+      startY,
+      targetX,
+      targetY,
+      energy,
+      source: 'coplay'
+    });
+
+    this.onSimulatedToss(proj, chosen);
+  }
+}
+
+/* ---- src/js/exporter.js ---- */
+/**
+ * 叠抛 OVERTOSS — 双格式高分辨率出票生成器
+ * 1) print : 经典 Risograph 版画卡（四角对位十字 + 混色配方条 + 落款）
+ * 2) ticket: 展厅竖版纪念票根（顶部/底部锯齿撕纸 + 完整混色光谱 + 展厅椭圆印章）
+ */
+function padEdition(num) {
+  return String(num || 1).padStart(4, '0');
+}
+
+function formatTimestamp(isoOrDate) {
+  const d = isoOrDate ? new Date(isoOrDate) : new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}.${m}.${day} ${hh}:${mm}`;
+}
+
+function drawRegistrationCross(ctx, x, y, size = 14) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(138, 126, 114, 0.58)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x - size, y);
+  ctx.lineTo(x + size, y);
+  ctx.moveTo(x, y - size);
+  ctx.lineTo(x, y + size);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * 将序列化 artwork 按目标矩形高清重绘（棉纸 + 正片叠底油墨 + 清晰拟人表情）
+ */
+function renderArtworkIntoRect(ctx, artwork, dx, dy, dw, dh, qualityScale = 2) {
+  const srcW = artwork.width || 960;
+  const srcH = artwork.height || 640;
+
+  // 计算等比适配缩放，使画面在目标框内完整美观居中
+  const scale = Math.min(dw / srcW, dh / srcH);
+  const drawW = srcW * scale;
+  const drawH = srcH * scale;
+  const ox = dx + (dw - drawW) / 2;
+  const oy = dy + (dh - drawH) / 2;
+
+  // 独立高清油墨叠印层
+  const inkCanvas = document.createElement('canvas');
+  inkCanvas.width = Math.max(64, Math.round(dw));
+  inkCanvas.height = Math.max(64, Math.round(dh));
+  const inkCtx = inkCanvas.getContext('2d');
+  inkCtx.fillStyle = '#FFFFFF';
+  inkCtx.fillRect(0, 0, inkCanvas.width, inkCanvas.height);
+  inkCtx.globalCompositeOperation = 'multiply';
+
+  const stamps = artwork.stamps || [];
+  for (const st of stamps) {
+    const r = st.radius * scale;
+    const sprite = createStampSprite({
+      shapeType: st.shapeType,
+      hex: st.hex,
+      radius: r,
+      seed: st.seed,
+      scale: Math.max(1, qualityScale * 0.75)
+    });
+    if (!sprite) continue;
+
+    const px = (st.x * scale) + (dw - drawW) / 2;
+    const py = (st.y * scale) + (dh - drawH) / 2;
+
+    inkCtx.save();
+    inkCtx.translate(px, py);
+    inkCtx.rotate(st.rotation || 0);
+    inkCtx.drawImage(sprite.canvas, -sprite.halfSize, -sprite.halfSize, sprite.logicalSize, sprite.logicalSize);
+    inkCtx.restore();
+  }
+
+  // 先填暖棉纸底，再叠合油墨层
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dx, dy, dw, dh);
+  ctx.clip();
+
+  const paperTile = getPaperTextureTile();
+  if (paperTile) {
+    ctx.fillStyle = ctx.createPattern(paperTile, 'repeat');
+    ctx.fillRect(dx, dy, dw, dh);
+  } else {
+    ctx.fillStyle = '#FAF8F3';
+    ctx.fillRect(dx, dy, dw, dh);
+  }
+
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.globalAlpha = 0.94;
+  ctx.drawImage(inkCanvas, dx, dy, dw, dh);
+  ctx.restore();
+
+  // 在最上层绘制高清炭墨表情
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dx, dy, dw, dh);
+  ctx.clip();
+  for (const st of stamps) {
+    const px = ox + st.x * scale;
+    const py = oy + st.y * scale;
+    const r = st.radius * scale;
+    ctx.save();
+    ctx.translate(px, py);
+    drawStampFace(ctx, {
+      shapeType: st.shapeType,
+      radius: r,
+      mood: st.mood || 'happy',
+      isBlinking: false,
+      isReacting: false,
+      rotation: st.rotation || 0
+    });
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/**
+ * 导出经典 Risograph 版画卡高清 PNG DataURL
+ */
+function exportPrintCardDataUrl(artwork) {
+  const isPortrait = (artwork.height || 640) > (artwork.width || 960) * 1.05;
+  const W = isPortrait ? 1280 : 1600;
+  const H = isPortrait ? 1600 : 1220;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // 外框棉纸底纹
+  const paperTile = getPaperTextureTile();
+  if (paperTile) {
+    ctx.fillStyle = ctx.createPattern(paperTile, 'repeat');
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = '#FAF8F3';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // 外圈极细暖灰展陈描边
+  ctx.strokeStyle = 'rgba(180, 168, 152, 0.35)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 20, W - 40, H - 40);
+
+  const padX = 88;
+  const topY = 98;
+  const bottomY = H - 108;
+
+  // 四角孔版对位十字
+  drawRegistrationCross(ctx, padX - 24, topY - 12, 16);
+  drawRegistrationCross(ctx, W - padX + 24, topY - 12, 16);
+  drawRegistrationCross(ctx, padX - 24, bottomY + 12, 16);
+  drawRegistrationCross(ctx, W - padX + 24, bottomY + 12, 16);
+
+  // 顶部栏
+  ctx.fillStyle = '#8F857B';
+  ctx.font = '600 22px "SF Mono", "Consolas", "Menlo", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('OVERTOSS · SOFT GRAVITY PRINT', padX, topY - 18);
+
+  ctx.textAlign = 'right';
+  ctx.fillText(
+    `EDITION NO. ${padEdition(artwork.editionNumber)}  ·  ${artwork.playerModeLabel || '1P SOLO'}`,
+    W - padX,
+    topY - 18
+  );
+
+  // 顶部细分割线
+  ctx.strokeStyle = 'rgba(155, 145, 134, 0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, topY + 4);
+  ctx.lineTo(W - padX, topY + 4);
+  ctx.stroke();
+
+  // 中央高清叠印作品区
+  const artX = padX;
+  const artY = topY + 22;
+  const artW = W - padX * 2;
+  const artH = bottomY - artY - 22;
+  renderArtworkIntoRect(ctx, artwork, artX, artY, artW, artH, 2);
+
+  // 底部细分割线
+  ctx.strokeStyle = 'rgba(155, 145, 134, 0.25)';
+  ctx.beginPath();
+  ctx.moveTo(padX, bottomY - 4);
+  ctx.lineTo(W - padX, bottomY - 4);
+  ctx.stroke();
+
+  // 左下角主混色配方条
+  const topMix = artwork.mixSummary && artwork.mixSummary[0];
+  let cursorX = padX;
+  const footerTextY = bottomY + 38;
+  ctx.textAlign = 'left';
+
+  if (topMix) {
+    const kA = KENDAMA_MAP[topMix.fromAId];
+    const kB = KENDAMA_MAP[topMix.fromBId];
+
+    const drawDotText = (color, text) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(cursorX + 9, footerTextY - 8, 9, 0, Math.PI * 2);
+      ctx.fill();
+      cursorX += 26;
+      ctx.fillStyle = '#5D544E';
+      ctx.font = '500 22px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+      ctx.fillText(text, cursorX, footerTextY);
+      cursorX += ctx.measureText(text).width + 14;
+    };
+
+    drawDotText(kA ? kA.hex : '#A99EDD', kA ? kA.name : '原色A');
+    ctx.fillStyle = '#9D938A';
+    ctx.fillText('+', cursorX, footerTextY);
+    cursorX += 24;
+    drawDotText(kB ? kB.hex : '#89C2D6', kB ? kB.name : '原色B');
+    ctx.fillStyle = '#9D938A';
+    ctx.fillText('→', cursorX, footerTextY);
+    cursorX += 32;
+    drawDotText(topMix.swatch, `${topMix.name} · ${topMix.mood}`);
+  } else {
+    ctx.fillStyle = '#8C8279';
+    ctx.font = '500 22px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+    ctx.fillText(`共压印 ${(artwork.stamps || []).length} 枚情绪原色`, padX, footerTextY);
+  }
+
+  // 右下角诗意落款
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#7E746B';
+  ctx.font = 'italic 22px "Noto Serif SC", "Songti SC", "STSong", Georgia, serif';
+  ctx.fillText('We All Overlap · 独行原色，交叠生色', W - padX, footerTextY);
+
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * 导出展厅竖版纪念票根高清 PNG DataURL
+ */
+function exportGalleryTicketDataUrl(artwork, createdAt = null) {
+  const W = 1080;
+  const H = 1780;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // 票根外柔和暖底
+  ctx.fillStyle = '#EAE3D6';
+  ctx.fillRect(0, 0, W, H);
+
+  const marginX = 68;
+  const marginY = 58;
+  const cardX = marginX;
+  const cardY = marginY;
+  const cardW = W - marginX * 2;
+  const cardH = H - marginY * 2;
+  const toothR = 14;
+  const toothCount = Math.floor(cardW / (toothR * 2));
+  const toothStep = cardW / toothCount;
+
+  // 绘制带上下锯齿撕边造型的展厅棉纸票根路径
+  ctx.save();
+  ctx.shadowColor = 'rgba(72, 58, 44, 0.16)';
+  ctx.shadowBlur = 32;
+  ctx.shadowOffsetY = 14;
+
+  ctx.beginPath();
+  ctx.moveTo(cardX, cardY + toothR);
+  for (let i = 0; i < toothCount; i++) {
+    const cx = cardX + (i + 0.5) * toothStep;
+    ctx.arc(cx, cardY + toothR, toothR * 0.72, Math.PI, 0, true);
+  }
+  ctx.lineTo(cardX + cardW, cardY + cardH - toothR);
+  for (let i = toothCount - 1; i >= 0; i--) {
+    const cx = cardX + (i + 0.5) * toothStep;
+    ctx.arc(cx, cardY + cardH - toothR, toothR * 0.72, 0, Math.PI, true);
+  }
+  ctx.closePath();
+
+  const paperTile = getPaperTextureTile();
+  ctx.fillStyle = paperTile ? ctx.createPattern(paperTile, 'repeat') : '#FAF8F3';
+  ctx.fill();
+  ctx.restore();
+
+  const innerX = cardX + 58;
+  const innerW = cardW - 116;
+
+  // 票头品牌与期号
+  ctx.fillStyle = '#8F8479';
+  ctx.font = '600 22px "SF Mono", "Consolas", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('OVERTOSS GALLERY · EDITION TICKET', innerX, cardY + 86);
+
+  ctx.fillStyle = '#2F2927';
+  ctx.font = '700 54px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+  ctx.fillText('叠抛 · 重力叠印', innerX, cardY + 154);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#D97558';
+  ctx.font = '700 32px "SF Mono", "Consolas", monospace';
+  ctx.fillText(`NO.${padEdition(artwork.editionNumber)}`, innerX + innerW, cardY + 148);
+
+  // 元信息行
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#877D73';
+  ctx.font = '500 21px "SF Mono", "Consolas", monospace';
+  ctx.fillText(`${formatTimestamp(createdAt)}   ·   ${artwork.playerModeLabel || '1P SOLO'}`, innerX, cardY + 196);
+
+  // 虚线撕票线
+  const drawDashedLine = (y) => {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 138, 126, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(innerX, y);
+    ctx.lineTo(innerX + innerW, y);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  drawDashedLine(cardY + 226);
+
+  // 中部高清版画预览区
+  const artY = cardY + 258;
+  const artH = 680;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(165, 152, 138, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(innerX - 2, artY - 2, innerW + 4, artH + 4);
+  renderArtworkIntoRect(ctx, artwork, innerX, artY, innerW, artH, 2);
+  ctx.restore();
+
+  drawRegistrationCross(ctx, innerX + 16, artY + 16, 10);
+  drawRegistrationCross(ctx, innerX + innerW - 16, artY + 16, 10);
+  drawRegistrationCross(ctx, innerX + 16, artY + artH - 16, 10);
+  drawRegistrationCross(ctx, innerX + innerW - 16, artY + artH - 16, 10);
+
+  // 统计数据条
+  const statsY = artY + artH + 62;
+  const uniqueColors = new Set((artwork.stamps || []).map((s) => s.colorId)).size;
+  const statItems = [
+    { label: '压印图形', val: String((artwork.stamps || []).length) },
+    { label: '色彩交叠', val: String(artwork.overlapCount || 0) },
+    { label: '情绪原色', val: `${uniqueColors} / 6` },
+    { label: '共创模式', val: artwork.playerModeLabel || '1P SOLO' }
+  ];
+
+  const colW = innerW / statItems.length;
+  statItems.forEach((item, idx) => {
+    const cx = innerX + colW * idx;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#998E83';
+    ctx.font = '500 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(item.label, cx, statsY);
+
+    ctx.fillStyle = '#2F2927';
+    ctx.font = '700 30px "SF Mono", "Consolas", sans-serif';
+    ctx.fillText(item.val, cx, statsY + 42);
+  });
+
+  drawDashedLine(statsY + 72);
+
+  // 叠印混色光谱配方清单
+  const recipeTitleY = statsY + 120;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#7C7268';
+  ctx.font = '600 22px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText('COLOR OVERPRINT RECIPE · 叠印混色谱', innerX, recipeTitleY);
+
+  const mixes = (artwork.mixSummary || []).slice(0, 5);
+  let rowY = recipeTitleY + 54;
+
+  if (mixes.length > 0) {
+    for (const m of mixes) {
+      const kA = KENDAMA_MAP[m.fromAId];
+      const kB = KENDAMA_MAP[m.fromBId];
+
+      ctx.fillStyle = kA ? kA.hex : '#A99EDD';
+      ctx.beginPath();
+      ctx.arc(innerX + 12, rowY - 8, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = kB ? kB.hex : '#89C2D6';
+      ctx.beginPath();
+      ctx.arc(innerX + 30, rowY - 8, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#534B45';
+      ctx.font = '500 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${kA ? kA.name : ''} + ${kB ? kB.name : ''}`, innerX + 54, rowY);
+
+      ctx.fillStyle = m.swatch;
+      ctx.beginPath();
+      ctx.arc(innerX + innerW - 252, rowY - 8, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#2F2927';
+      ctx.font = '600 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(`${m.name} · ${m.mood}`, innerX + innerW - 232, rowY);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#9C9186';
+      ctx.font = '500 20px "SF Mono", monospace';
+      ctx.fillText(`×${m.count}`, innerX + innerW, rowY);
+
+      rowY += 54;
+    }
+  } else {
+    ctx.fillStyle = '#93897E';
+    ctx.font = '500 23px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('本次为纯净单色留白版画，下次试试两色叠抛生出新情绪。', innerX, rowY);
+  }
+
+  // 底部诗意落款与复古展厅椭圆形朱红印章
+  const footerY = cardY + cardH - 110;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#6D645C';
+  ctx.font = 'italic 26px "Noto Serif SC", "Songti SC", Georgia, serif';
+  ctx.fillText('We All Overlap', innerX, footerY - 8);
+  ctx.font = '500 22px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText('独行原色，交叠生色', innerX, footerY + 28);
+
+  // 复古椭圆纪念戳
+  ctx.save();
+  ctx.translate(innerX + innerW - 112, footerY + 2);
+  ctx.rotate(-0.14);
+  ctx.strokeStyle = 'rgba(226, 109, 86, 0.78)';
+  ctx.fillStyle = 'rgba(226, 109, 86, 0.84)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 102, 48, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 92, 40, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.font = '700 20px "SF Mono", "Consolas", monospace';
+  ctx.fillText('OVERTOSS', 0, -4);
+  ctx.font = '600 15px "PingFang SC", sans-serif';
+  ctx.fillText('已入档 · 检印', 0, 20);
+  ctx.restore();
+
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * 生成轻量缩略图用于本地档案柜列表展示（体积小，避免占满 localStorage）
+ */
+function renderArchiveThumbnail(artwork) {
+  const w = 360;
+  const h = 250;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  renderArtworkIntoRect(ctx, artwork, 0, 0, w, h, 1);
+  return c.toDataURL('image/jpeg', 0.76);
+}
+
+/* ---- src/js/archive.js ---- */
+/**
+ * 叠抛 OVERTOSS — 本地档案柜持久化（localStorage）
+ */
+
+const ARCHIVE_KEY = 'overtoss_archive_v1';
+const SEQ_KEY = 'overtoss_edition_seq_v1';
+const MAX_ITEMS = 24;
+class ArchiveStore {
+  constructor(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+    this.storage = storage;
+  }
+
+  getNextEditionNumber() {
+    if (!this.storage) return 1;
+    try {
+      const raw = parseInt(this.storage.getItem(SEQ_KEY) || '1', 10);
+      return Number.isFinite(raw) && raw >= 1 ? raw : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  setNextEditionNumber(num) {
+    if (!this.storage) return;
+    try {
+      this.storage.setItem(SEQ_KEY, String(Math.max(1, Math.floor(num))));
+    } catch {
+      // 隐私模式下静默降级
+    }
+  }
+
+  list() {
+    if (!this.storage) return [];
+    try {
+      const raw = this.storage.getItem(ARCHIVE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  save(artwork, thumbnailDataUrl) {
+    const items = this.list();
+    const record = {
+      id: `ed_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: new Date().toISOString(),
+      editionNumber: artwork.editionNumber,
+      playerModeLabel: artwork.playerModeLabel || '1P SOLO',
+      stampCount: (artwork.stamps || []).length,
+      overlapCount: artwork.overlapCount || 0,
+      topMixLabel: artwork.mixSummary && artwork.mixSummary[0]
+        ? `${artwork.mixSummary[0].name} · ${artwork.mixSummary[0].mood}`
+        : '原色留白',
+      topMixSwatch: artwork.mixSummary && artwork.mixSummary[0]
+        ? artwork.mixSummary[0].swatch
+        : '#EF8465',
+      thumbnail: thumbnailDataUrl,
+      artwork
+    };
+
+    items.unshift(record);
+    const trimmed = items.slice(0, MAX_ITEMS);
+    this._persist(trimmed);
+    this.setNextEditionNumber((artwork.editionNumber || 1) + 1);
+    return record;
+  }
+
+  remove(id) {
+    const next = this.list().filter((item) => item.id !== id);
+    this._persist(next);
+    return next;
+  }
+
+  clear() {
+    this._persist([]);
+  }
+
+  _persist(items) {
+    if (!this.storage) return;
+    let working = [...items];
+    while (working.length >= 0) {
+      try {
+        this.storage.setItem(ARCHIVE_KEY, JSON.stringify(working));
+        return;
+      } catch {
+        // 容量不足时自动淘汰最旧记录
+        if (working.length <= 1) return;
+        working.pop();
+      }
+    }
+  }
+}
+
+/* ---- src/js/main.js ---- */
+/**
+ * 叠抛 OVERTOSS — 主应用交互与界面控制器
+ */
+
+
+
+
+
+
+
+
+
+function buildKendamaSvg(k) {
+  return `
+    <svg viewBox="0 0 36 44" fill="none" aria-hidden="true">
+      <path d="M18 22L18 39" stroke="${k.stemColor}" stroke-width="4.2" stroke-linecap="round"/>
+      <path d="M11 26.5C13.5 29 22.5 29 25 26.5" stroke="#C59E74" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="18" cy="14" r="11" fill="url(#ball_${k.id})"/>
+      <circle cx="14.5" cy="10.2" r="2.6" fill="rgba(255,255,255,0.45)"/>
+      <defs>
+        <radialGradient id="ball_${k.id}" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(14 10) rotate(48) scale(16)">
+          <stop stop-color="${k.ballLight}"/>
+          <stop offset="0.7" stop-color="${k.hex}"/>
+          <stop offset="1" stop-color="${k.ballDark}"/>
+        </radialGradient>
+      </defs>
+    </svg>
+  `;
+}
+
+function triggerHaptic(ms = 12) {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // 静默忽略不支持振动的设备
+    }
+  }
+}
+
+class OvertossApp {
+  constructor() {
+    this.dom = {
+      manualModeLabel: document.getElementById('manualModeLabel'),
+      modeManualBtn: document.getElementById('modeManualBtn'),
+      modeCameraBtn: document.getElementById('modeCameraBtn'),
+      modeMotionBtn: document.getElementById('modeMotionBtn'),
+      coplayBtn: document.getElementById('coplayBtn'),
+      soundBtn: document.getElementById('soundBtn'),
+      soundIcon: document.getElementById('soundIcon'),
+      archiveBtn: document.getElementById('archiveBtn'),
+      archiveCountBadge: document.getElementById('archiveCountBadge'),
+      resetBtn: document.getElementById('resetBtn'),
+      ticketBtn: document.getElementById('ticketBtn'),
+      mobileTicketBtn: document.getElementById('mobileTicketBtn'),
+
+      editionText: document.getElementById('editionText'),
+      playerModeText: document.getElementById('playerModeText'),
+      canvasHost: document.getElementById('canvasHost'),
+      printCanvas: document.getElementById('printCanvas'),
+      gestureHint: document.getElementById('gestureHint'),
+      statusToast: document.getElementById('statusToast'),
+      mixLegend: document.getElementById('mixLegend'),
+      kendamaDock: document.getElementById('kendamaDock'),
+
+      cameraHud: document.getElementById('cameraHud'),
+      camVideo: document.getElementById('camVideo'),
+      camOverlay: document.getElementById('camOverlay'),
+      camPreviewWrap: document.getElementById('camPreviewWrap'),
+      camFlipBtn: document.getElementById('camFlipBtn'),
+      camCloseBtn: document.getElementById('camCloseBtn'),
+      camModeMotionBtn: document.getElementById('camModeMotionBtn'),
+      camModeColorBtn: document.getElementById('camModeColorBtn'),
+      camColorSwatch: document.getElementById('camColorSwatch'),
+      camStatusText: document.getElementById('camStatusText'),
+
+      motionHud: document.getElementById('motionHud'),
+      motionCloseBtn: document.getElementById('motionCloseBtn'),
+      motionMeterFill: document.getElementById('motionMeterFill'),
+      motionStatusText: document.getElementById('motionStatusText'),
+
+      ticketModal: document.getElementById('ticketModal'),
+      ticketModalSub: document.getElementById('ticketModalSub'),
+      closeTicketModalBtn: document.getElementById('closeTicketModalBtn'),
+      fmtPrintBtn: document.getElementById('fmtPrintBtn'),
+      fmtTicketBtn: document.getElementById('fmtTicketBtn'),
+      ticketSheetAnim: document.getElementById('ticketSheetAnim'),
+      exportPreviewImg: document.getElementById('exportPreviewImg'),
+      downloadPngBtn: document.getElementById('downloadPngBtn'),
+      sharePngBtn: document.getElementById('sharePngBtn'),
+      newCanvasBtn: document.getElementById('newCanvasBtn'),
+
+      archiveModal: document.getElementById('archiveModal'),
+      archiveList: document.getElementById('archiveList'),
+      closeArchiveModalBtn: document.getElementById('closeArchiveModalBtn'),
+      closeArchiveFooterBtn: document.getElementById('closeArchiveFooterBtn'),
+      clearArchiveBtn: document.getElementById('clearArchiveBtn')
+    };
+
+    this.archive = new ArchiveStore();
+    this.sound = new SoundEngine();
+
+    this.heldColorId = KENDAMAS[0].id;
+    this.lastColorId = KENDAMAS[0].id;
+    this.activeInputMode = 'manual'; // 'manual' | 'camera' | 'motion'
+
+    this.engine = new OvertossEngine({
+      editionNumber: this.archive.getNextEditionNumber(),
+      onTossLaunched: (proj) => {
+        this.sound.playTossWhoosh(proj.energy);
+        this.dom.gestureHint.classList.add('is-faded');
+      },
+      onStampLanded: ({ stamp, primaryRecipe }) => {
+        this.sound.playStamp(stamp.colorId);
+        if (!primaryRecipe) {
+          this._renderMixLegend(this.engine.latestMix);
+        }
+      },
+      onOverlap: ({ stamp, other, recipe }) => {
+        this.sound.playOverlapChord(stamp.colorId, other.colorId);
+        triggerHaptic(18);
+        this._renderMixLegend(recipe);
+      }
+    });
+
+    this.renderer = new RisographRenderer(this.dom.printCanvas);
+
+    this.coplay = new CoplaySimulator({
+      engine: this.engine,
+      onSimulatedToss: () => {}
+    });
+
+    this.cameraTracker = new CameraTracker({
+      videoEl: this.dom.camVideo,
+      overlayCanvas: this.dom.camOverlay,
+      onToss: ({ normX, normY, vx, vy, energy }) => {
+        const colorId = this._ensureHeldColor();
+        const startX = normX * this.engine.width;
+        const startY = Math.min(this.engine.height * 0.92, Math.max(this.engine.height * 0.55, normY * this.engine.height));
+        const targetX = startX + vx * this.engine.width * 0.24;
+        const targetY = this.engine.height * (0.18 + (1 - energy) * 0.42);
+        this.engine.launchToss({
+          colorId,
+          startX,
+          startY,
+          targetX,
+          targetY,
+          energy,
+          source: 'camera'
+        });
+        triggerHaptic(15);
+      },
+      onStatus: (msg, isErr) => {
+        this.dom.camStatusText.textContent = msg;
+        if (isErr) this.showToast(msg, 3200);
+      }
+    });
+
+    this.motionController = new MotionTossController({
+      onToss: ({ tiltX, energy }) => {
+        const colorId = this._ensureHeldColor();
+        const w = this.engine.width;
+        const h = this.engine.height;
+        const targetX = w * (0.5 + tiltX * 0.34 + (Math.random() - 0.5) * 0.14);
+        const targetY = h * (0.18 + (1 - energy) * 0.46);
+        this.engine.launchToss({
+          colorId,
+          startX: w * 0.5,
+          startY: h * 0.94,
+          targetX,
+          targetY,
+          energy,
+          source: 'motion'
+        });
+        triggerHaptic(22);
+      },
+      onGauge: (ratio) => {
+        this.dom.motionMeterFill.style.width = `${Math.round(ratio * 100)}%`;
+      },
+      onStatus: (msg, isErr) => {
+        this.dom.motionStatusText.textContent = msg;
+        if (isErr) this.showToast(msg, 3000);
+      }
+    });
+
+    // 拖拽甩抛实时状态
+    this.drag = {
+      active: false,
+      pointerId: null,
+      colorId: this.heldColorId,
+      startX: 0,
+      startY: 0,
+      currentX: 0,
+      currentY: 0,
+      previewVx: 0,
+      previewVy: -680,
+      samples: []
+    };
+
+    // 当前出票弹窗状态
+    this.currentExportRecord = null;
+    this.currentExportFormat = 'print'; // 'print' | 'ticket'
+    this.currentExportDataUrl = '';
+    this._toastTimer = null;
+    this._lastRafTime = performance.now();
+
+    this._init();
+  }
+
+  _init() {
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    if (isTouch && this.dom.manualModeLabel) {
+      this.dom.manualModeLabel.textContent = '触屏甩抛';
+    }
+
+    this._buildKendamaDock();
+    this._bindEvents();
+    this._syncHeaderMeta();
+    this._syncArchiveBadge();
+    this._resizeCanvas();
+
+    window.addEventListener('resize', () => this._resizeCanvas());
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => this._resizeCanvas()).observe(this.dom.canvasHost);
+    }
+
+    this._startLoop();
+  }
+
+  _ensureHeldColor() {
+    if (!this.heldColorId) {
+      this.heldColorId = this.lastColorId || KENDAMAS[0].id;
+      this._renderDockState();
+    }
+    return this.heldColorId;
+  }
+
+  _buildKendamaDock() {
+    this.dom.kendamaDock.innerHTML = KENDAMAS.map((k) => `
+      <button class="kendama-card" type="button" data-color-id="${k.id}" style="--card-accent:${k.hex}">
+        <span class="kendama-svg-wrap">${buildKendamaSvg(k)}</span>
+        <span class="kendama-info">
+          <div class="kendama-name">${k.num} ${k.name}</div>
+          <div class="kendama-mood">${k.mood}</div>
+          <div class="kendama-state" data-state-label>点击拿起选色</div>
+        </span>
+      </button>
+    `).join('');
+    this._renderDockState();
+  }
+
+  _renderDockState() {
+    const cards = this.dom.kendamaDock.querySelectorAll('.kendama-card');
+    cards.forEach((card) => {
+      const id = card.dataset.colorId;
+      const isHeld = id === this.heldColorId;
+      card.classList.toggle('is-held', isHeld);
+      const label = card.querySelector('[data-state-label]');
+      if (label) {
+        label.textContent = isHeld ? '已拿起 · 点击放下' : '点击拿起选色';
+      }
+    });
+
+    if (this.heldColorId) {
+      this.cameraTracker.syncKendamaColor(this.heldColorId);
+      const k = KENDAMA_MAP[this.heldColorId];
+      if (k && this.dom.camColorSwatch) {
+        this.dom.camColorSwatch.style.background = k.hex;
+      }
+    }
+  }
+
+  _syncHeaderMeta() {
+    this.dom.editionText.textContent = `EDITION NO. ${padEdition(this.engine.editionNumber)}`;
+    this.dom.playerModeText.textContent = this.engine.playerModeLabel;
+    this.dom.playerModeText.classList.toggle('is-coop', this.coplay.active);
+  }
+
+  _syncArchiveBadge() {
+    const count = this.archive.list().length;
+    this.dom.archiveCountBadge.textContent = String(count);
+  }
+
+  _renderMixLegend(recipe) {
+    if (!recipe) {
+      if (this.engine.stamps.length === 0) {
+        this.dom.mixLegend.innerHTML = `
+          <span class="legend-placeholder">
+            <span class="legend-dot" style="background:#F28E70"></span>
+            <span>甩抛两支不同剑玉，让色彩在纸面交叠生色</span>
+          </span>
+        `;
+      }
+      return;
+    }
+
+    this.dom.mixLegend.innerHTML = `
+      <span class="legend-chip">
+        <span class="legend-dot" style="background:${recipe.fromA.hex}"></span>
+        <span>${recipe.fromA.name}</span>
+        <span class="legend-op">+</span>
+        <span class="legend-dot" style="background:${recipe.fromB.hex}"></span>
+        <span>${recipe.fromB.name}</span>
+        <span class="legend-op">→</span>
+        <span class="legend-dot" style="background:${recipe.swatch}"></span>
+        <span class="legend-result">${recipe.name} · ${recipe.mood}</span>
+      </span>
+    `;
+  }
+
+  showToast(message, duration = 2200) {
+    this.dom.statusToast.textContent = message;
+    this.dom.statusToast.classList.add('is-visible');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      this.dom.statusToast.classList.remove('is-visible');
+    }, duration);
+  }
+
+  _resizeCanvas() {
+    const rect = this.dom.canvasHost.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const w = Math.round(rect.width);
+    const h = Math.round(rect.height);
+    this.renderer.resize(w, h, window.devicePixelRatio || 1);
+    this.engine.resize(w, h);
+  }
+
+  _bindEvents() {
+    // 任意首次交互解锁 Web Audio
+    const unlockOnce = () => {
+      this.sound.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+
+    // 底部剑玉色卡点击：拿起/放下
+    this.dom.kendamaDock.addEventListener('click', (e) => {
+      const card = e.target.closest('.kendama-card');
+      if (!card) return;
+      const id = card.dataset.colorId;
+      if (this.heldColorId === id) {
+        this.heldColorId = null;
+        this.sound.playWoodClack(true);
+        this.showToast('已放下剑玉，点任一色卡再次拿起', 1500);
+      } else {
+        this.heldColorId = id;
+        this.lastColorId = id;
+        this.sound.playWoodClack(false);
+        triggerHaptic(10);
+      }
+      this._renderDockState();
+    });
+
+    // 交互模式按钮
+    this.dom.modeManualBtn.addEventListener('click', () => this._switchMode('manual'));
+    this.dom.modeCameraBtn.addEventListener('click', () => this._switchMode('camera'));
+    this.dom.modeMotionBtn.addEventListener('click', () => this._switchMode('motion'));
+
+    // 模拟多人同抛开关
+    this.dom.coplayBtn.addEventListener('click', () => {
+      if (this.coplay.active) {
+        this.coplay.stop();
+        this.dom.coplayBtn.classList.remove('is-coplay');
+        this.showToast('已切回单人独创模式', 1500);
+      } else {
+        this.coplay.start(this.heldColorId);
+        this.dom.coplayBtn.classList.add('is-coplay');
+        this.showToast('多人共创已开启：伙伴正与你同抛叠印', 2000);
+      }
+      this._syncHeaderMeta();
+    });
+
+    // 音效开关
+    this.dom.soundBtn.addEventListener('click', () => {
+      const next = !this.sound.enabled;
+      this.sound.setEnabled(next);
+      this.dom.soundBtn.classList.toggle('is-on', next);
+      this.dom.soundBtn.setAttribute('aria-pressed', String(next));
+      this.dom.soundIcon.textContent = next ? '🔊' : '🔇';
+      if (next) this.sound.playWoodClack(false);
+    });
+
+    // 重置画布
+    this.dom.resetBtn.addEventListener('click', () => {
+      this.engine.reset({ incrementEdition: false });
+      this.dom.gestureHint.classList.remove('is-faded');
+      this._renderMixLegend(null);
+      this.sound.playWoodClack(true);
+      this.showToast('已清空当前画纸', 1400);
+    });
+
+    // 放回剑玉 · 出票（桌面与手机双入口）
+    const handleIssueTicket = () => this._issueTicketFromLiveCanvas();
+    this.dom.ticketBtn.addEventListener('click', handleIssueTicket);
+    this.dom.mobileTicketBtn.addEventListener('click', handleIssueTicket);
+
+    // 档案柜
+    this.dom.archiveBtn.addEventListener('click', () => this._openArchiveModal());
+    this.dom.closeArchiveModalBtn.addEventListener('click', () => this._closeArchiveModal());
+    this.dom.closeArchiveFooterBtn.addEventListener('click', () => this._closeArchiveModal());
+    this.dom.clearArchiveBtn.addEventListener('click', () => {
+      if (this.archive.list().length === 0) return;
+      this.archive.clear();
+      this._syncArchiveBadge();
+      this._renderArchiveList();
+      this.showToast('已清空全部本地档案', 1600);
+    });
+
+    // 摄像头悬浮窗控制
+    this.dom.camCloseBtn.addEventListener('click', () => this._switchMode('manual'));
+    this.dom.camFlipBtn.addEventListener('click', async () => {
+      try {
+        const mode = await this.cameraTracker.toggleFacingMode();
+        this.showToast(mode === 'environment' ? '已切换至后置摄像头' : '已切换至前置摄像头', 1600);
+      } catch {
+        // 状态提示已在 tracker 回调处理
+      }
+    });
+    this.dom.camModeMotionBtn.addEventListener('click', () => {
+      this.cameraTracker.setMode('motion');
+      this.dom.camModeMotionBtn.classList.add('is-active');
+      this.dom.camModeColorBtn.classList.remove('is-active');
+    });
+    this.dom.camModeColorBtn.addEventListener('click', () => {
+      this.cameraTracker.setMode('color');
+      this.dom.camModeColorBtn.classList.add('is-active');
+      this.dom.camModeMotionBtn.classList.remove('is-active');
+    });
+    this.dom.camPreviewWrap.addEventListener('click', (e) => {
+      const rect = this.dom.camPreviewWrap.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      const sampledHex = this.cameraTracker.sampleColorAt(nx, ny);
+      if (sampledHex) {
+        this.dom.camColorSwatch.style.background = sampledHex;
+        this.dom.camModeColorBtn.classList.add('is-active');
+        this.dom.camModeMotionBtn.classList.remove('is-active');
+      }
+    });
+
+    // 手机体感悬浮窗控制
+    this.dom.motionCloseBtn.addEventListener('click', () => this._switchMode('manual'));
+    this.dom.motionHud.querySelectorAll('.motion-sens-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.motionController.setSensitivity(btn.dataset.sens);
+        this.dom.motionHud.querySelectorAll('.motion-sens-btn').forEach((b) => {
+          b.classList.toggle('is-active', b === btn);
+        });
+      });
+    });
+
+    // 出票弹窗交互
+    this.dom.closeTicketModalBtn.addEventListener('click', () => this._closeTicketModal());
+    this.dom.ticketModal.addEventListener('click', (e) => {
+      if (e.target === this.dom.ticketModal) this._closeTicketModal();
+    });
+    this.dom.archiveModal.addEventListener('click', (e) => {
+      if (e.target === this.dom.archiveModal) this._closeArchiveModal();
+    });
+
+    this.dom.fmtPrintBtn.addEventListener('click', () => this._setExportFormat('print'));
+    this.dom.fmtTicketBtn.addEventListener('click', () => this._setExportFormat('ticket'));
+    this.dom.downloadPngBtn.addEventListener('click', () => this._downloadCurrentExport());
+    this.dom.sharePngBtn.addEventListener('click', () => this._shareCurrentExport());
+    this.dom.newCanvasBtn.addEventListener('click', () => {
+      this._closeTicketModal();
+      this.engine.reset({ incrementEdition: false });
+      this.engine.editionNumber = this.archive.getNextEditionNumber();
+      this.dom.gestureHint.classList.remove('is-faded');
+      this._renderMixLegend(null);
+      this._syncHeaderMeta();
+      this.showToast(`已开启第 ${padEdition(this.engine.editionNumber)} 号新画幅`, 1800);
+    });
+
+    // 画布触屏 / 鼠标甩抛交互（彻底阻止手机下拉刷新）
+    this._bindCanvasPointerEvents();
+  }
+
+  _bindCanvasPointerEvents() {
+    const canvas = this.dom.printCanvas;
+    const toLocal = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
+    };
+
+    // 额外在 iOS / 微信里阻止画布区域的 touchmove 滚动
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+
+      const pos = toLocal(e);
+      const colorId = this._ensureHeldColor();
+      this.drag = {
+        active: true,
+        pointerId: e.pointerId,
+        colorId,
+        startX: pos.x,
+        startY: pos.y,
+        currentX: pos.x,
+        currentY: pos.y,
+        previewVx: 0,
+        previewVy: -680,
+        samples: [{ x: pos.x, y: pos.y, t: performance.now() }]
+      };
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.drag.active || e.pointerId !== this.drag.pointerId) return;
+      e.preventDefault();
+      const pos = toLocal(e);
+      const now = performance.now();
+      this.drag.currentX = pos.x;
+      this.drag.currentY = pos.y;
+      this.drag.samples.push({ x: pos.x, y: pos.y, t: now });
+
+      // 仅保留最近 130ms 轨迹点用于实时瞬时甩动速度估算
+      while (this.drag.samples.length > 2 && now - this.drag.samples[0].t > 130) {
+        this.drag.samples.shift();
+      }
+
+      const { vx, vy } = this._computeSwipeVelocity();
+      this.drag.previewVx = vx;
+      this.drag.previewVy = vy;
+    });
+
+    const finishDrag = (e) => {
+      if (!this.drag.active || e.pointerId !== this.drag.pointerId) return;
+      e.preventDefault();
+      const pos = toLocal(e);
+      const totalDist = Math.hypot(pos.x - this.drag.startX, pos.y - this.drag.startY);
+      const colorId = this.drag.colorId;
+
+      if (totalDist < 16) {
+        // 轻点画布：温和抛入点击落点，若点在已有图形上也顺带轻弹互动
+        this.engine.pokeAt(pos.x, pos.y);
+        this.engine.launchToss({
+          colorId,
+          startX: this.engine.width * 0.5,
+          startY: this.engine.height * 0.94,
+          targetX: pos.x,
+          targetY: pos.y,
+          energy: 0.52 + Math.random() * 0.22,
+          source: 'tap'
+        });
+      } else {
+        const { vx, vy, energy } = this._computeSwipeVelocity();
+        this.engine.launchToss({
+          colorId,
+          startX: this.drag.currentX,
+          startY: this.drag.currentY,
+          vx,
+          vy,
+          energy,
+          source: 'flick'
+        });
+      }
+
+      triggerHaptic(12);
+      this.drag.active = false;
+      this.drag.pointerId = null;
+    };
+
+    canvas.addEventListener('pointerup', finishDrag);
+    canvas.addEventListener('pointercancel', () => {
+      this.drag.active = false;
+      this.drag.pointerId = null;
+    });
+  }
+
+  _computeSwipeVelocity() {
+    const samples = this.drag.samples;
+    const first = samples[0] || { x: this.drag.startX, y: this.drag.startY, t: performance.now() - 50 };
+    const last = samples[samples.length - 1] || { x: this.drag.currentX, y: this.drag.currentY, t: performance.now() };
+    const dt = Math.max(0.025, (last.t - first.t) / 1000);
+
+    // 混合近期瞬时甩速与总位移方向，让手机短距离上滑也拥有顺手抛物手感
+    const instVx = (last.x - first.x) / dt;
+    const instVy = (last.y - first.y) / dt;
+    const overallDx = this.drag.currentX - this.drag.startX;
+    const overallDy = this.drag.currentY - this.drag.startY;
+
+    const vx = instVx * 0.55 + overallDx * 2.2;
+    const vy = instVy * 0.55 + overallDy * 2.2;
+    const speed = Math.hypot(vx, vy);
+    const energy = Math.max(0.32, Math.min(1.0, speed / 1200));
+    return { vx, vy, energy };
+  }
+
+  async _switchMode(mode) {
+    // 关闭先前硬件输入
+    if (this.activeInputMode === 'camera' && mode !== 'camera') {
+      this.cameraTracker.stop();
+      this.dom.cameraHud.classList.add('is-hidden');
+    }
+    if (this.activeInputMode === 'motion' && mode !== 'motion') {
+      this.motionController.stop();
+      this.dom.motionHud.classList.add('is-hidden');
+    }
+
+    if (mode === 'camera') {
+      if (this.activeInputMode === 'camera') {
+        this._switchMode('manual');
+        return;
+      }
+      this.dom.cameraHud.classList.remove('is-hidden');
+      this.dom.camStatusText.textContent = '正在申请摄像头权限…';
+      try {
+        await this.cameraTracker.start();
+        this.activeInputMode = 'camera';
+      } catch {
+        this.cameraTracker.stop();
+        this.dom.cameraHud.classList.add('is-hidden');
+        this.activeInputMode = 'manual';
+      }
+    } else if (mode === 'motion') {
+      if (this.activeInputMode === 'motion') {
+        this._switchMode('manual');
+        return;
+      }
+      this.dom.motionHud.classList.remove('is-hidden');
+      try {
+        await this.motionController.start();
+        this.activeInputMode = 'motion';
+      } catch {
+        this.motionController.stop();
+        this.dom.motionHud.classList.add('is-hidden');
+        this.activeInputMode = 'manual';
+      }
+    } else {
+      this.activeInputMode = 'manual';
+    }
+
+    this.dom.modeManualBtn.classList.toggle('is-active', this.activeInputMode === 'manual');
+    this.dom.modeCameraBtn.classList.toggle('is-active', this.activeInputMode === 'camera');
+    this.dom.modeMotionBtn.classList.toggle('is-active', this.activeInputMode === 'motion');
+  }
+
+  _issueTicketFromLiveCanvas() {
+    if (this.engine.stamps.length === 0) {
+      this.showToast('画纸还是空白的，先向上甩出几颗剑玉吧', 2000);
+      return;
+    }
+
+    // 放回剑玉动作感 + 出票音效
+    this.heldColorId = null;
+    this._renderDockState();
+    this.sound.playWoodClack(true);
+    setTimeout(() => this.sound.playTicketPrint(), 110);
+    triggerHaptic(24);
+
+    const artwork = this.engine.serializeArtwork();
+    const thumb = renderArchiveThumbnail(artwork);
+    const saved = this.archive.save(artwork, thumb);
+
+    // 期号同步递增供下一幅使用
+    this.engine.editionNumber = this.archive.getNextEditionNumber();
+    this._syncHeaderMeta();
+    this._syncArchiveBadge();
+
+    this._openTicketModal(saved);
+  }
+
+  _openTicketModal(record) {
+    this.currentExportRecord = record;
+    this.dom.ticketModalSub.textContent = `EDITION NO. ${padEdition(record.editionNumber)} · ${record.playerModeLabel || '1P SOLO'}`;
+    this.dom.ticketModal.classList.remove('is-hidden');
+
+    // 检查是否支持原生图片分享
+    const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+    this.dom.sharePngBtn.classList.toggle('is-hidden', !canShare);
+
+    this._setExportFormat(this.currentExportFormat, true);
+  }
+
+  _closeTicketModal() {
+    this.dom.ticketModal.classList.add('is-hidden');
+  }
+
+  _setExportFormat(format, animate = false) {
+    this.currentExportFormat = format === 'ticket' ? 'ticket' : 'print';
+    this.dom.fmtPrintBtn.classList.toggle('is-active', this.currentExportFormat === 'print');
+    this.dom.fmtPrintBtn.setAttribute('aria-selected', String(this.currentExportFormat === 'print'));
+    this.dom.fmtTicketBtn.classList.toggle('is-active', this.currentExportFormat === 'ticket');
+    this.dom.fmtTicketBtn.setAttribute('aria-selected', String(this.currentExportFormat === 'ticket'));
+
+    if (!this.currentExportRecord) return;
+    const art = this.currentExportRecord.artwork;
+    this.currentExportDataUrl = this.currentExportFormat === 'ticket'
+      ? exportGalleryTicketDataUrl(art, this.currentExportRecord.createdAt)
+      : exportPrintCardDataUrl(art);
+
+    this.dom.exportPreviewImg.src = this.currentExportDataUrl;
+
+    if (animate) {
+      this.dom.ticketSheetAnim.classList.remove('is-printing');
+      void this.dom.ticketSheetAnim.offsetWidth;
+      this.dom.ticketSheetAnim.classList.add('is-printing');
+    }
+  }
+
+  _downloadCurrentExport() {
+    if (!this.currentExportDataUrl || !this.currentExportRecord) return;
+    const num = padEdition(this.currentExportRecord.editionNumber);
+    const suffix = this.currentExportFormat === 'ticket' ? '展厅票根' : '版画卡';
+    const filename = `OVERTOSS_叠抛_NO${num}_${suffix}.png`;
+
+    const link = document.createElement('a');
+    link.href = this.currentExportDataUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    this.showToast('已开始下载高清 PNG（微信用户可直接长按图片保存）', 2400);
+  }
+
+  async _shareCurrentExport() {
+    if (!this.currentExportDataUrl || !this.currentExportRecord) return;
+    try {
+      const res = await fetch(this.currentExportDataUrl);
+      const blob = await res.blob();
+      const num = padEdition(this.currentExportRecord.editionNumber);
+      const file = new File([blob], `OVERTOSS_NO${num}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `叠抛 OVERTOSS · NO.${num}`,
+          text: 'We All Overlap · 独行原色，交叠生色',
+          files: [file]
+        });
+      } else {
+        this._downloadCurrentExport();
+      }
+    } catch {
+      // 用户取消分享时静默处理
+    }
+  }
+
+  _openArchiveModal() {
+    this._renderArchiveList();
+    this.dom.archiveModal.classList.remove('is-hidden');
+  }
+
+  _closeArchiveModal() {
+    this.dom.archiveModal.classList.add('is-hidden');
+  }
+
+  _renderArchiveList() {
+    const items = this.archive.list();
+    if (items.length === 0) {
+      this.dom.archiveList.innerHTML = `
+        <div class="archive-empty">
+          还没有保存过叠印作品～<br/>甩抛几颗剑玉后，点击「放回剑玉 · 出票」即可收藏到这里。
+        </div>
+      `;
+      return;
+    }
+
+    this.dom.archiveList.innerHTML = items.map((item) => `
+      <article class="archive-item" data-record-id="${item.id}">
+        <img class="archive-thumb" src="${item.thumbnail}" alt="NO.${padEdition(item.editionNumber)}" />
+        <div class="archive-meta">
+          <span>NO.${padEdition(item.editionNumber)}</span>
+          <span>${item.playerModeLabel || '1P SOLO'}</span>
+        </div>
+        <div class="archive-mix">
+          <span class="legend-dot" style="background:${item.topMixSwatch}"></span>
+          <span>${item.topMixLabel}</span>
+        </div>
+        <div class="archive-item-actions">
+          <button class="pill-btn pill-primary" type="button" data-action="view">查看出票</button>
+          <button class="pill-btn pill-danger-ghost" type="button" data-action="delete">删除</button>
+        </div>
+      </article>
+    `).join('');
+
+    this.dom.archiveList.querySelectorAll('.archive-item').forEach((card) => {
+      const id = card.dataset.recordId;
+      card.querySelector('[data-action="view"]').addEventListener('click', () => {
+        const found = this.archive.list().find((r) => r.id === id);
+        if (found) {
+          this._closeArchiveModal();
+          this._openTicketModal(found);
+        }
+      });
+      card.querySelector('[data-action="delete"]').addEventListener('click', () => {
+        this.archive.remove(id);
+        this._syncArchiveBadge();
+        this._renderArchiveList();
+      });
+    });
+  }
+
+  _startLoop() {
+    const tick = (now) => {
+      const dt = (now - this._lastRafTime) / 1000;
+      this._lastRafTime = now;
+
+      this.engine.step(dt);
+      this.renderer.render(this.engine, this.drag.active ? this.drag : null);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.__overtossApp = new OvertossApp();
+});
+
+})();
+  </script>
+</body>
+</html>

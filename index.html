@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#F3EFE8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>叠抛 OVERTOSS · 剑玉重力叠印</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部品牌与交互控制栏 -->
+    <header class="top-bar">
+      <div class="brand-row">
+        <div class="brand-left">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 36 36" fill="none">
+              <rect width="36" height="36" rx="11" fill="url(#logoGrad)" />
+              <circle cx="15" cy="18" r="7.5" fill="#F28E70" fill-opacity="0.88" />
+              <circle cx="22" cy="17.5" r="7" fill="#89C2D6" fill-opacity="0.82" style="mix-blend-mode:multiply" />
+              <circle cx="13.5" cy="17.5" r="1.1" fill="#2C2629" />
+              <circle cx="17.2" cy="17.5" r="1.1" fill="#2C2629" />
+              <path d="M14.2 19.8Q15.4 21 16.5 19.8" stroke="#2C2629" stroke-width="1.1" stroke-linecap="round" />
+              <defs>
+                <linearGradient id="logoGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FCE5C4" />
+                  <stop offset="1" stop-color="#F7C9AA" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title-line">
+              <h1 class="brand-title">叠抛</h1>
+              <span class="brand-en">OVERTOSS</span>
+            </div>
+            <p class="brand-sub">剑玉重力叠印 · 多人共创交互原型</p>
+          </div>
+        </div>
+
+        <!-- 手机端右上角快捷出票入口（桌面端隐藏，统一走工具栏） -->
+        <button id="mobileTicketBtn" class="pill-btn pill-primary mobile-only-cta" type="button">
+          <span class="btn-ico" aria-hidden="true">🎫</span>
+          <span>出票</span>
+        </button>
+      </div>
+
+      <nav class="toolbar" aria-label="交互模式与功能栏">
+        <button id="modeManualBtn" class="pill-btn is-active" type="button" data-mode="manual">
+          <span class="btn-ico" aria-hidden="true">🖐️</span>
+          <span id="manualModeLabel">鼠标甩抛</span>
+        </button>
+
+        <button id="modeCameraBtn" class="pill-btn" type="button" data-mode="camera">
+          <span class="btn-ico" aria-hidden="true">📷</span>
+          <span>摄像头追球</span>
+        </button>
+
+        <button id="modeMotionBtn" class="pill-btn" type="button" data-mode="motion">
+          <span class="btn-ico" aria-hidden="true">📱</span>
+          <span>体感甩抛</span>
+        </button>
+
+        <button id="coplayBtn" class="pill-btn" type="button">
+          <span class="btn-ico" aria-hidden="true">✨</span>
+          <span>模拟多人同抛</span>
+        </button>
+
+        <button id="soundBtn" class="pill-btn is-on" type="button" aria-pressed="true">
+          <span class="btn-ico" id="soundIcon" aria-hidden="true">🔊</span>
+          <span>音效</span>
+        </button>
+
+        <button id="archiveBtn" class="pill-btn" type="button">
+          <span class="btn-ico" aria-hidden="true">🗂️</span>
+          <span>档案</span>
+          <span id="archiveCountBadge" class="count-badge">0</span>
+        </button>
+
+        <button id="resetBtn" class="pill-btn" type="button">
+          <span>重置</span>
+        </button>
+
+        <button id="ticketBtn" class="pill-btn pill-primary desktop-cta" type="button">
+          <span class="btn-ico" aria-hidden="true">🖨️</span>
+          <span>放回剑玉 · 出票</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- 中央 Risograph 版画画布卡片 -->
+    <main class="stage-wrap">
+      <section class="print-card" aria-label="叠印版画画布">
+        <!-- 四角印刷对位十字 -->
+        <span class="reg-mark reg-tl" aria-hidden="true">+</span>
+        <span class="reg-mark reg-tr" aria-hidden="true">+</span>
+        <span class="reg-mark reg-bl" aria-hidden="true">+</span>
+        <span class="reg-mark reg-br" aria-hidden="true">+</span>
+
+        <div class="print-meta-top">
+          <span class="meta-mono">OVERTOSS · SOFT GRAVITY PRINT</span>
+          <span class="meta-mono meta-edition">
+            <span id="editionText">EDITION NO. 0001</span>
+            <span class="meta-sep">·</span>
+            <span id="playerModeText" class="player-mode-tag">1P SOLO</span>
+          </span>
+        </div>
+
+        <div id="canvasHost" class="canvas-host">
+          <canvas id="printCanvas"></canvas>
+
+          <!-- 空画布轻量手势引导 -->
+          <div id="gestureHint" class="gesture-hint" aria-hidden="true">
+            <div class="gesture-arc">↑</div>
+            <p class="gesture-title">向上滑动甩出剑玉 · 或轻点画布落印</p>
+            <p class="gesture-sub">两种原色交叠时，会诞生新的情绪色彩</p>
+          </div>
+
+          <!-- 顶部轻吐司提示（模式反馈/权限提示） -->
+          <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+
+          <!-- 摄像头追球悬浮小窗 -->
+          <aside id="cameraHud" class="floating-hud camera-hud is-hidden" aria-label="摄像头追球控制台">
+            <div class="hud-header">
+              <span class="hud-title">📷 摄像头追球</span>
+              <div class="hud-actions">
+                <button id="camFlipBtn" class="hud-mini-btn" type="button" title="切换前后摄像头">切镜头</button>
+                <button id="camCloseBtn" class="hud-mini-btn" type="button" aria-label="关闭摄像头">×</button>
+              </div>
+            </div>
+            <div id="camPreviewWrap" class="cam-preview-wrap" title="点画面取色">
+              <video id="camVideo" autoplay playsinline muted></video>
+              <canvas id="camOverlay" width="200" height="150"></canvas>
+              <span class="cam-tap-tip">点画面可取球色</span>
+            </div>
+            <div class="hud-mode-row">
+              <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">追动态</button>
+              <button id="camModeColorBtn" class="hud-seg-btn" type="button">
+                <span id="camColorSwatch" class="tiny-dot"></span>
+                追球色
+              </button>
+            </div>
+            <p id="camStatusText" class="hud-note">准备启动摄像头…</p>
+          </aside>
+
+          <!-- 手机体感甩抛悬浮条 -->
+          <aside id="motionHud" class="floating-hud motion-hud is-hidden" aria-label="体感甩抛控制台">
+            <div class="hud-header">
+              <span class="hud-title">📱 体感甩抛</span>
+              <button id="motionCloseBtn" class="hud-mini-btn" type="button" aria-label="关闭体感">×</button>
+            </div>
+            <div class="motion-meter-track">
+              <div id="motionMeterFill" class="motion-meter-fill"></div>
+            </div>
+            <div class="hud-mode-row">
+              <button class="hud-seg-btn motion-sens-btn" data-sens="low" type="button">轻敏</button>
+              <button class="hud-seg-btn motion-sens-btn is-active" data-sens="medium" type="button">标准</button>
+              <button class="hud-seg-btn motion-sens-btn" data-sens="high" type="button">灵敏</button>
+            </div>
+            <p id="motionStatusText" class="hud-note">握紧手机向上甩动即可抛印</p>
+          </aside>
+        </div>
+
+        <div class="print-meta-bottom">
+          <div id="mixLegend" class="mix-legend">
+            <span class="legend-placeholder">
+              <span class="legend-dot" style="background:#F28E70"></span>
+              <span>甩抛两支不同剑玉，让色彩在纸面交叠生色</span>
+            </span>
+          </div>
+          <span class="print-motto">We All Overlap · 独行原色，交叠生色</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部 6 支情绪剑玉选色托盘 -->
+    <footer class="dock-shell" aria-label="情绪剑玉色系选择">
+      <div id="kendamaDock" class="kendama-dock"></div>
+    </footer>
+  </div>
+
+  <!-- 出票预览弹窗（支持经典版画卡 / 展厅竖版票根切换 + 长按保存） -->
+  <div id="ticketModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="ticketModalTitle">
+    <div class="modal-card ticket-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="ticketModalTitle" class="modal-title">出票完成 · 你的重力叠印</h2>
+          <p id="ticketModalSub" class="modal-sub">EDITION NO. 0001</p>
+        </div>
+        <button id="closeTicketModalBtn" class="icon-close-btn" type="button" aria-label="关闭弹窗">×</button>
+      </div>
+
+      <div class="format-switch" role="tablist" aria-label="成品出票样式">
+        <button id="fmtPrintBtn" class="format-tab is-active" type="button" role="tab" aria-selected="true">
+          🖼️ 经典版画卡
+        </button>
+        <button id="fmtTicketBtn" class="format-tab" type="button" role="tab" aria-selected="false">
+          🎫 展厅竖版票根
+        </button>
+      </div>
+
+      <div class="printer-slot-wrap">
+        <div class="printer-slot" aria-hidden="true"></div>
+        <div id="ticketSheetAnim" class="ticket-sheet">
+          <img id="exportPreviewImg" class="export-preview-img" alt="叠抛 OVERTOSS 高清出票预览图" />
+        </div>
+      </div>
+
+      <p class="mobile-save-tip">💡 手机 / 微信可直接<strong>长按上方图片</strong>保存到相册</p>
+
+      <div class="modal-actions">
+        <button id="downloadPngBtn" class="pill-btn pill-primary" type="button">⬇ 下载高清 PNG</button>
+        <button id="sharePngBtn" class="pill-btn is-hidden" type="button">↗ 分享图片</button>
+        <button id="newCanvasBtn" class="pill-btn" type="button">✨ 开启新画幅</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 本地档案柜弹窗 -->
+  <div id="archiveModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="archiveModalTitle">
+    <div class="modal-card archive-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="archiveModalTitle" class="modal-title">叠印档案柜</h2>
+          <p class="modal-sub">保存于当前设备本地，随时重新导出版画卡或展厅票根</p>
+        </div>
+        <button id="closeArchiveModalBtn" class="icon-close-btn" type="button" aria-label="关闭档案柜">×</button>
+      </div>
+
+      <div id="archiveList" class="archive-grid"></div>
+
+      <div class="modal-actions archive-footer">
+        <button id="clearArchiveBtn" class="pill-btn pill-danger-ghost" type="button">清空全部档案</button>
+        <button id="closeArchiveFooterBtn" class="pill-btn" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/js/main.js"></script>
+</body>
+</html>
