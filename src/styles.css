@@ -362,6 +362,14 @@ button {
   cursor: grabbing;
 }
 
+.canvas-host.is-non-manual {
+  cursor: default;
+}
+
+.canvas-host.is-non-manual:active {
+  cursor: default;
+}
+
 #printCanvas {
   display: block;
   width: 100%;
@@ -446,7 +454,7 @@ button {
   transform: translateX(-50%) translateY(0);
 }
 
-/* 悬浮摄像头 / 体感控制小窗 */
+/* 悬浮体感设置面板（画布内右上角） */
 .floating-hud {
   position: absolute;
   top: 10px;
@@ -465,8 +473,114 @@ button {
   gap: 8px;
 }
 
+/* 微信通话同款：全屏自由拖拽 + 磁吸贴边摄像头悬浮窗（PiP） */
 .camera-hud {
+  position: fixed;
+  top: calc(108px + env(safe-area-inset-top, 0px));
+  left: auto;
+  right: 12px;
   width: 274px;
+  z-index: 36;
+  touch-action: none;
+  box-shadow: 0 14px 36px rgba(34, 28, 22, 0.24);
+}
+
+.camera-hud.is-snapping {
+  transition: left 0.26s cubic-bezier(0.22, 1, 0.36, 1), top 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.camera-hud.is-dragging {
+  opacity: 0.95;
+  box-shadow: 0 20px 44px rgba(34, 28, 22, 0.32);
+}
+
+.cam-drag-handle {
+  cursor: grab;
+  touch-action: none;
+  padding: 2px 0;
+}
+
+.cam-drag-handle:active {
+  cursor: grabbing;
+}
+
+.drag-grip {
+  display: inline-block;
+  margin-right: 3px;
+  color: var(--ink-muted);
+  letter-spacing: -1px;
+  font-weight: 700;
+}
+
+.cam-controls-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pip-mini-close,
+.pip-mini-pill {
+  display: none;
+}
+
+/* 迷你微信通话小窗形态 */
+.camera-hud.is-mini {
+  width: 124px;
+  padding: 4px;
+  gap: 0;
+  border-radius: 18px;
+  background: rgba(25, 22, 20, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  cursor: grab;
+}
+
+.camera-hud.is-mini:active {
+  cursor: grabbing;
+}
+
+.camera-hud.is-mini .cam-drag-handle,
+.camera-hud.is-mini .cam-controls-body,
+.camera-hud.is-mini .cam-tap-tip {
+  display: none;
+}
+
+.camera-hud.is-mini .cam-preview-wrap {
+  aspect-ratio: 3 / 4;
+  border-radius: 13px;
+  cursor: grab;
+}
+
+.camera-hud.is-mini .pip-mini-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(20, 18, 17, 0.62);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  z-index: 4;
+}
+
+.camera-hud.is-mini .pip-mini-pill {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(20, 18, 17, 0.62);
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 9.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
 }
 
 .hud-hide-btn {
@@ -1115,10 +1229,14 @@ button {
   }
 
   .camera-hud {
-    width: min(272px, calc(100% - 16px));
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
+    width: min(264px, calc(100vw - 24px));
+    top: calc(108px + env(safe-area-inset-top, 0px));
+    right: 12px;
+  }
+
+  .camera-hud.is-mini {
+    width: 112px;
+    padding: 4px;
   }
 
   /* 底部 6 支剑玉丝滑横向贴合滑动 */

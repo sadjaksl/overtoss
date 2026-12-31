@@ -113,43 +113,15 @@
         <div id="canvasHost" class="canvas-host">
           <canvas id="printCanvas"></canvas>
 
-          <!-- 空画布轻量手势引导 -->
+          <!-- 空画布轻量手势引导（随当前单选模式动态切换提示语） -->
           <div id="gestureHint" class="gesture-hint" aria-hidden="true">
-            <div class="gesture-arc">↑</div>
-            <p class="gesture-title">向上滑动甩出剑玉 · 或轻点画布落印</p>
-            <p class="gesture-sub">两种原色交叠时，会诞生新的情绪色彩</p>
+            <div id="gestureIcon" class="gesture-arc">↑</div>
+            <p id="gestureTitle" class="gesture-title">向上滑动甩出剑玉 · 或轻点画布落印</p>
+            <p id="gestureSub" class="gesture-sub">两种原色交叠时，会诞生新的情绪色彩</p>
           </div>
 
-          <!-- 顶部轻吐司提示（模式反馈/权限提示） -->
+          <!-- 底部轻吐司提示（模式反馈/权限提示） -->
           <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
-
-          <!-- 摄像头追球悬浮小窗（点 × 隐藏窗体、后台保持追球；底部按钮可彻底关闭） -->
-          <aside id="cameraHud" class="floating-hud camera-hud is-hidden" aria-label="摄像头追球控制台">
-            <div class="hud-header">
-              <span class="hud-title">📷 摄像头追球</span>
-              <div class="hud-actions">
-                <button id="camFlipBtn" class="hud-mini-btn" type="button" title="切换前后摄像头">切镜头</button>
-                <button id="camCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏预览窗，保持后台追球" aria-label="隐藏预览窗">×</button>
-              </div>
-            </div>
-            <div id="camPreviewWrap" class="cam-preview-wrap" title="点画面取色">
-              <video id="camVideo" autoplay playsinline muted></video>
-              <canvas id="camOverlay" width="260" height="195"></canvas>
-              <span id="camTapTip" class="cam-tap-tip">挥手过线即抛 · 点画面可锁定实体球色</span>
-            </div>
-            <div class="motion-meter-track">
-              <div id="camMeterFill" class="motion-meter-fill"></div>
-            </div>
-            <div class="hud-mode-row">
-              <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">👋 挥手/追动态</button>
-              <button id="camModeColorBtn" class="hud-seg-btn" type="button">
-                <span id="camColorSwatch" class="tiny-dot"></span>
-                点球追色
-              </button>
-            </div>
-            <p id="camStatusText" class="hud-note">准备启动摄像头…点右上角 × 可藏起此窗不挡画布</p>
-            <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
-          </aside>
 
           <!-- 手机体感甩抛悬浮条（点 × 隐藏设置框、画布零遮挡继续甩抛） -->
           <aside id="motionHud" class="floating-hud motion-hud is-hidden" aria-label="体感甩抛控制台">
@@ -187,6 +159,42 @@
       <div id="kendamaDock" class="kendama-dock"></div>
     </footer>
   </div>
+
+  <!-- 微信视频通话同款：全屏自由拖拽 + 磁吸贴边摄像头追球悬浮窗（PiP） -->
+  <aside id="cameraHud" class="floating-hud camera-hud is-hidden" aria-label="摄像头追球悬浮窗">
+    <div id="camDragHandle" class="hud-header cam-drag-handle" title="按住拖动移动位置">
+      <span class="hud-title"><span class="drag-grip" aria-hidden="true">⋮⋮</span> 📷 追球</span>
+      <div class="hud-actions">
+        <button id="camMiniBtn" class="hud-mini-btn" type="button" title="缩成微信通话小窗，自由拖动不挡画布">小窗</button>
+        <button id="camFlipBtn" class="hud-mini-btn" type="button" title="切换前后摄像头">切镜头</button>
+        <button id="camCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏浮窗，后台继续追球" aria-label="隐藏浮窗">×</button>
+      </div>
+    </div>
+
+    <div id="camPreviewWrap" class="cam-preview-wrap" title="展开时点画面取色 · 小窗时按住拖动或轻点展开">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="camOverlay" width="260" height="195"></canvas>
+      <span id="camTapTip" class="cam-tap-tip">挥手过线即抛 · 点画面可锁定球色</span>
+      <!-- 迷你小窗专属浮层按钮 -->
+      <button id="camMiniHideBtn" class="pip-mini-close" type="button" aria-label="隐藏小窗">×</button>
+      <span class="pip-mini-pill">拖动移位 · 轻点展开</span>
+    </div>
+
+    <div class="cam-controls-body">
+      <div class="motion-meter-track">
+        <div id="camMeterFill" class="motion-meter-fill"></div>
+      </div>
+      <div class="hud-mode-row">
+        <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">👋 挥手/追动态</button>
+        <button id="camModeColorBtn" class="hud-seg-btn" type="button">
+          <span id="camColorSwatch" class="tiny-dot"></span>
+          点球追色
+        </button>
+      </div>
+      <p id="camStatusText" class="hud-note">按住顶部可自由拖动，点「小窗」缩成角落贴边小框</p>
+      <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
+    </div>
+  </aside>
 
   <!-- 出票预览弹窗（支持经典版画卡 / 展厅竖版票根切换 + 长按保存） -->
   <div id="ticketModal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="ticketModalTitle">

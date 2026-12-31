@@ -82,6 +82,7 @@ export class CameraTracker {
     this.active = false;
     this.stream = null;
     this.rafId = null;
+    this._sessionToken = 0;
     this.facingMode = 'user'; // 'user' | 'environment'
     this.mode = 'motion'; // 'motion' | 'color'
     this.targetHsv = { h: 14, s: 0.54, v: 0.95 };
@@ -182,10 +183,12 @@ export class CameraTracker {
     }
 
     this.stop();
+    const token = ++this._sessionToken;
     this.facingMode = facingMode;
 
+    let acquiredStream = null;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      acquiredStream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
           facingMode: { ideal: this.facingMode },
@@ -195,8 +198,9 @@ export class CameraTracker {
       });
     } catch {
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+        acquiredStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
       } catch (fallbackErr) {
+        if (token !== this._sessionToken) return;
         const msg = fallbackErr.name === 'NotAllowedError'
           ? '未获得摄像头权限，请在浏览器设置中允许访问摄像头'
           : '未能启动摄像头，请检查设备是否被占用';
@@ -205,10 +209,24 @@ export class CameraTracker {
       }
     }
 
+    // 若授权等待期间已切换到其他模式，立即释放刚拿到的视频流防止泄漏
+    if (token !== this._sessionToken) {
+      if (acquiredStream) {
+        for (const track of acquiredStream.getTracks()) track.stop();
+      }
+      return;
+    }
+
+    this.stream = acquiredStream;
     this.videoEl.srcObject = this.stream;
     this.videoEl.playsInline = true;
     this.videoEl.muted = true;
     await this.videoEl.play();
+
+    if (token !== this._sessionToken) {
+      this.stop();
+      return;
+    }
 
     this.active = true;
     this.prevGray = null;
@@ -237,6 +255,7 @@ export class CameraTracker {
   }
 
   stop() {
+    this._sessionToken += 1;
     this.active = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
@@ -476,12 +495,12 @@ export class CameraTracker {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 3. 线旁简明提示文字
-    ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+    // 3. 线旁简明提示文字（在迷你小窗与展开窗下都清晰易读）
+    ctx.font = '600 12px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
-    const labelText = isFlashing ? '✨ 已发射叠印!' : '↑ 挥手 / 抛球冲过此线发射';
+    const labelText = isFlashing ? '✨ 已发射叠印!' : '↑ 挥手 / 抛球过线发射';
     ctx.fillStyle = 'rgba(26, 22, 20, 0.58)';
-    const pillW = Math.min(w - 16, 168);
+    const pillW = Math.min(w - 16, 158);
     const px = (w - pillW) / 2;
     const py = Math.max(6, lineY - 24);
     const ph = 19;

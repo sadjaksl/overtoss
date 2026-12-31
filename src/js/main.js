@@ -68,11 +68,17 @@ class OvertossApp {
       canvasHost: document.getElementById('canvasHost'),
       printCanvas: document.getElementById('printCanvas'),
       gestureHint: document.getElementById('gestureHint'),
+      gestureIcon: document.getElementById('gestureIcon'),
+      gestureTitle: document.getElementById('gestureTitle'),
+      gestureSub: document.getElementById('gestureSub'),
       statusToast: document.getElementById('statusToast'),
       mixLegend: document.getElementById('mixLegend'),
       kendamaDock: document.getElementById('kendamaDock'),
 
       cameraHud: document.getElementById('cameraHud'),
+      camDragHandle: document.getElementById('camDragHandle'),
+      camMiniBtn: document.getElementById('camMiniBtn'),
+      camMiniHideBtn: document.getElementById('camMiniHideBtn'),
       camVideo: document.getElementById('camVideo'),
       camOverlay: document.getElementById('camOverlay'),
       camPreviewWrap: document.getElementById('camPreviewWrap'),
@@ -114,8 +120,11 @@ class OvertossApp {
 
     this.heldColorId = KENDAMAS[0].id;
     this.lastColorId = KENDAMAS[0].id;
-    this.activeInputMode = 'manual'; // 'manual' | 'camera' | 'motion'
+    this.activeInputMode = 'manual'; // 严格单选互斥：'manual' | 'camera' | 'motion'
+    this._modeSeq = 0;
     this.cameraHudVisible = false;
+    this.cameraHudMini = false;
+    this.cameraPipPos = null; // { left, top }，记住用户拖到的位置
     this.motionHudVisible = false;
 
     this.engine = new OvertossEngine({
@@ -148,6 +157,7 @@ class OvertossApp {
       videoEl: this.dom.camVideo,
       overlayCanvas: this.dom.camOverlay,
       onToss: ({ normX, normY, vx, vy, energy }) => {
+        if (this.activeInputMode !== 'camera') return;
         const colorId = this._ensureHeldColor();
         const startX = normX * this.engine.width;
         const startY = Math.min(this.engine.height * 0.92, Math.max(this.engine.height * 0.55, normY * this.engine.height));
@@ -177,6 +187,7 @@ class OvertossApp {
 
     this.motionController = new MotionTossController({
       onToss: ({ tiltX, energy }) => {
+        if (this.activeInputMode !== 'motion') return;
         const colorId = this._ensureHeldColor();
         const w = this.engine.width;
         const h = this.engine.height;
@@ -238,7 +249,10 @@ class OvertossApp {
     this._syncArchiveBadge();
     this._resizeCanvas();
 
-    window.addEventListener('resize', () => this._resizeCanvas());
+    window.addEventListener('resize', () => {
+      this._resizeCanvas();
+      this._clampCameraPipPosition(false);
+    });
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(() => this._resizeCanvas()).observe(this.dom.canvasHost);
     }
@@ -442,10 +456,22 @@ class OvertossApp {
       this.showToast('已清空全部本地档案', 1600);
     });
 
-    // 摄像头悬浮窗控制：× = 仅隐藏窗口继续后台追球；底部按钮 = 彻底停止
-    this.dom.camCloseBtn.addEventListener('click', () => this._setCameraHudVisible(false, true));
+    // 摄像头微信通话式悬浮窗控制：× = 隐藏并后台追球；小窗 = 缩为磁吸贴边迷你框；底部按钮 = 彻底关闭
+    this.dom.camCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._setCameraHudVisible(false, true);
+    });
+    this.dom.camMiniHideBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._setCameraHudVisible(false, true);
+    });
+    this.dom.camMiniBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._setCameraHudMini(true, true);
+    });
     this.dom.camStopBtn.addEventListener('click', () => this._switchMode('manual'));
-    this.dom.camFlipBtn.addEventListener('click', async () => {
+    this.dom.camFlipBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       try {
         const mode = await this.cameraTracker.toggleFacingMode();
         this.showToast(mode === 'environment' ? '已切换至后置摄像头' : '已切换至前置摄像头', 1600);
@@ -464,6 +490,9 @@ class OvertossApp {
       this.dom.camModeMotionBtn.classList.remove('is-active');
     });
     this.dom.camPreviewWrap.addEventListener('click', (e) => {
+      // 迷你小窗形态下由拖拽手势负责「轻点展开」，此处仅在展开状态下点击画面取球色
+      if (this.cameraHudMini) return;
+      if (e.target.closest('button')) return;
       const rect = this.dom.camPreviewWrap.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width;
       const ny = (e.clientY - rect.top) / rect.height;
@@ -474,6 +503,7 @@ class OvertossApp {
         this.dom.camModeMotionBtn.classList.remove('is-active');
       }
     });
+    this._bindCameraPipDrag();
 
     // 手机体感悬浮窗控制：× = 隐藏设置框不挡画布、体感继续后台运行；底部按钮 = 彻底停止
     this.dom.motionCloseBtn.addEventListener('click', () => this._setMotionHudVisible(false, true));
@@ -534,6 +564,16 @@ class OvertossApp {
       if (e.button && e.button !== 0) return;
       e.preventDefault();
       this.sound.unlock();
+
+      // 严格单模式互斥：处于摄像头追球或体感甩抛时禁用画布触屏甩抛，避免误触干扰
+      if (this.activeInputMode !== 'manual') {
+        const modeHint = this.activeInputMode === 'camera'
+          ? '当前为摄像头追球模式（触屏甩抛已暂停），点顶栏「触屏甩抛」可切回'
+          : '当前为体感甩抛模式（触屏甩抛已暂停），点顶栏「触屏甩抛」可切回';
+        this.showToast(modeHint, 1800);
+        return;
+      }
+
       canvas.setPointerCapture(e.pointerId);
 
       const pos = toLocal(e);
@@ -575,6 +615,11 @@ class OvertossApp {
       if (!this.drag.active || e.pointerId !== this.drag.pointerId) return;
       e.preventDefault();
       this.sound.unlock();
+      if (this.activeInputMode !== 'manual') {
+        this.drag.active = false;
+        this.drag.pointerId = null;
+        return;
+      }
       const pos = toLocal(e);
       const totalDist = Math.hypot(pos.x - this.drag.startX, pos.y - this.drag.startY);
       const colorId = this.drag.colorId;
@@ -635,9 +680,174 @@ class OvertossApp {
     return { vx, vy, energy };
   }
 
+  _bindCameraPipDrag() {
+    const hud = this.dom.cameraHud;
+    const handle = this.dom.camDragHandle;
+    const preview = this.dom.camPreviewWrap;
+    if (!hud || !handle || !preview) return;
+
+    let dragState = null;
+
+    // 阻止拖拽小窗时触发微信/Safari 页面滚动
+    hud.addEventListener('touchmove', (e) => {
+      if (dragState) e.preventDefault();
+    }, { passive: false });
+
+    const startPipDrag = (e, allowTapExpand) => {
+      if (e.button && e.button !== 0) return;
+      if (e.target.closest('button')) return;
+
+      // 仅在“展开态按住标题栏”或“迷你小窗态按住任意画面处”开启拖拽
+      const rect = hud.getBoundingClientRect();
+      hud.classList.remove('is-snapping');
+      hud.style.right = 'auto';
+      hud.style.left = `${rect.left}px`;
+      hud.style.top = `${rect.top}px`;
+
+      dragState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        originLeft: rect.left,
+        originTop: rect.top,
+        moved: false,
+        allowTapExpand
+      };
+
+      try {
+        hud.setPointerCapture(e.pointerId);
+      } catch {
+        // 忽略
+      }
+      e.stopPropagation();
+    };
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (!this.cameraHudMini) startPipDrag(e, false);
+    });
+
+    const controlsBody = hud.querySelector('.cam-controls-body');
+    if (controlsBody) {
+      controlsBody.addEventListener('pointerdown', (e) => {
+        if (!this.cameraHudMini && !e.target.closest('button')) startPipDrag(e, false);
+      });
+    }
+
+    preview.addEventListener('pointerdown', (e) => {
+      if (this.cameraHudMini) startPipDrag(e, true);
+    });
+
+    hud.addEventListener('pointermove', (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const dx = e.clientX - dragState.startX;
+      const dy = e.clientY - dragState.startY;
+      if (!dragState.moved && Math.hypot(dx, dy) > 6) {
+        dragState.moved = true;
+        hud.classList.add('is-dragging');
+      }
+      if (!dragState.moved) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      const pad = 8;
+      const maxLeft = Math.max(pad, window.innerWidth - hud.offsetWidth - pad);
+      const maxTop = Math.max(pad, window.innerHeight - hud.offsetHeight - pad);
+      const nextLeft = Math.max(pad, Math.min(maxLeft, dragState.originLeft + dx));
+      const nextTop = Math.max(pad, Math.min(maxTop, dragState.originTop + dy));
+
+      hud.style.left = `${nextLeft}px`;
+      hud.style.top = `${nextTop}px`;
+      this.cameraPipPos = { left: nextLeft, top: nextTop };
+    });
+
+    const endPipDrag = (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const { moved, allowTapExpand } = dragState;
+      dragState = null;
+      hud.classList.remove('is-dragging');
+
+      if (!moved && allowTapExpand && this.cameraHudMini) {
+        // 迷你小窗轻点（未拖动）→ 展开完整设置与点球取色面板
+        this._setCameraHudMini(false, false);
+        return;
+      }
+
+      if (moved) {
+        // 迷你小窗松手后像微信通话窗一样丝滑左右磁吸贴边；展开态只做视口防越界收纳
+        this._clampCameraPipPosition(this.cameraHudMini);
+      }
+    };
+
+    hud.addEventListener('pointerup', endPipDrag);
+    hud.addEventListener('pointercancel', endPipDrag);
+  }
+
+  _clampCameraPipPosition(snapToEdge = false) {
+    const hud = this.dom.cameraHud;
+    if (!hud || !this.cameraHudVisible) return;
+
+    const pad = 10;
+    const rect = hud.getBoundingClientRect();
+    const w = hud.offsetWidth || rect.width || 120;
+    const h = hud.offsetHeight || rect.height || 148;
+    const curLeft = this.cameraPipPos ? this.cameraPipPos.left : rect.left;
+    const curTop = this.cameraPipPos ? this.cameraPipPos.top : rect.top;
+
+    const maxLeft = Math.max(pad, window.innerWidth - w - pad);
+    const maxTop = Math.max(pad + 56, window.innerHeight - h - pad);
+
+    let nextLeft = Math.max(pad, Math.min(maxLeft, curLeft));
+    const nextTop = Math.max(pad, Math.min(maxTop, curTop));
+
+    if (snapToEdge) {
+      const center = nextLeft + w / 2;
+      nextLeft = center < window.innerWidth / 2 ? pad : maxLeft;
+      hud.classList.add('is-snapping');
+    } else {
+      hud.classList.remove('is-snapping');
+    }
+
+    hud.style.right = 'auto';
+    hud.style.left = `${Math.round(nextLeft)}px`;
+    hud.style.top = `${Math.round(nextTop)}px`;
+    this.cameraPipPos = { left: Math.round(nextLeft), top: Math.round(nextTop) };
+  }
+
+  _setCameraHudMini(mini, showHint = false) {
+    const hud = this.dom.cameraHud;
+    const prevRect = this.cameraHudVisible && hud ? hud.getBoundingClientRect() : null;
+    const prevCenterX = prevRect ? prevRect.left + prevRect.width / 2 : null;
+
+    this.cameraHudMini = Boolean(mini);
+    hud.classList.toggle('is-mini', this.cameraHudMini);
+    if (this.cameraHudVisible) {
+      // 等一帧拿到新尺寸后自动贴合原所在侧边缘（避免缩小或展开时跨屏跳动）
+      requestAnimationFrame(() => {
+        if (this.cameraHudMini && prevCenterX != null) {
+          const w = hud.offsetWidth || 112;
+          const pad = 10;
+          const targetLeft = prevCenterX >= window.innerWidth / 2
+            ? Math.max(pad, window.innerWidth - w - pad)
+            : pad;
+          this.cameraPipPos = {
+            left: targetLeft,
+            top: this.cameraPipPos ? this.cameraPipPos.top : prevRect.top
+          };
+        }
+        this._clampCameraPipPosition(this.cameraHudMini);
+      });
+    }
+    if (this.cameraHudMini && showHint) {
+      this.showToast('已缩成微信通话式小窗，按住可任意拖动贴边 · 轻点展开', 2200);
+    }
+  }
+
   _setCameraHudVisible(visible, showHint = false) {
     this.cameraHudVisible = Boolean(visible);
     this.dom.cameraHud.classList.toggle('is-hidden', !this.cameraHudVisible);
+    if (this.cameraHudVisible) {
+      requestAnimationFrame(() => this._clampCameraPipPosition(this.cameraHudMini));
+    }
     if (!this.cameraHudVisible && showHint && this.activeInputMode === 'camera') {
       this.showToast('已隐藏预览窗，摄像头仍在后台追球 · 再点顶栏「追球中」可重开', 2400);
     }
@@ -668,12 +878,30 @@ class OvertossApp {
     if (this.dom.motionModeLabel) {
       this.dom.motionModeLabel.textContent = isMotion ? '体感中' : '体感甩抛';
     }
+
+    // 同步画布光标与空画布引导语，明确当前唯一生效模式
+    this.dom.canvasHost.classList.toggle('is-non-manual', !isManual);
+    if (this.dom.gestureIcon && this.dom.gestureTitle && this.dom.gestureSub) {
+      if (isCamera) {
+        this.dom.gestureIcon.textContent = '📷';
+        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 挥手或抛球冲过虚线';
+        this.dom.gestureSub.textContent = '可把小窗拖到屏幕任意角落，此时触屏甩抛已自动暂停';
+      } else if (isMotion) {
+        this.dom.gestureIcon.textContent = '📱';
+        this.dom.gestureTitle.textContent = '体感甩抛已启用 · 握稳手机向上轻甩';
+        this.dom.gestureSub.textContent = '点设置框右上角 × 可藏起不挡画布，此时触屏甩抛已自动暂停';
+      } else {
+        this.dom.gestureIcon.textContent = '↑';
+        this.dom.gestureTitle.textContent = '向上滑动甩出剑玉 · 或轻点画布落印';
+        this.dom.gestureSub.textContent = '两种原色交叠时，会诞生新的情绪色彩';
+      }
+    }
   }
 
   async _handleModeButtonTap(mode) {
     this.sound.unlock();
     if (mode === 'camera' && this.activeInputMode === 'camera') {
-      // 运行中再点顶栏按钮：在展开与隐藏悬浮窗间优雅切换，绝不误关后台追球
+      // 运行中再点顶栏按钮：若已隐藏则展开显示，若已显示则隐藏（不中断追球）
       this._setCameraHudVisible(!this.cameraHudVisible, true);
       return;
     }
@@ -686,45 +914,63 @@ class OvertossApp {
 
   async _switchMode(mode) {
     this.sound.unlock();
-    // 切换离开某硬件模式时彻底释放该硬件
-    if (this.activeInputMode === 'camera' && mode !== 'camera') {
-      this.cameraTracker.stop();
-      this._setCameraHudVisible(false);
-    }
-    if (this.activeInputMode === 'motion' && mode !== 'motion') {
-      this.motionController.stop();
-      this._setMotionHudVisible(false);
-    }
+    const seq = ++this._modeSeq;
+
+    // 严格单模式互斥：切换前无条件彻底停止所有硬件输入并取消当前手势拖拽
+    this.drag.active = false;
+    this.drag.pointerId = null;
+    this.cameraTracker.stop();
+    this._setCameraHudVisible(false);
+    this.motionController.stop();
+    this._setMotionHudVisible(false);
 
     if (mode === 'camera') {
+      this.activeInputMode = 'camera';
+      this._syncModeButtons();
+      this._setCameraHudMini(false, false);
       this._setCameraHudVisible(true);
       this.dom.camStatusText.textContent = '正在申请摄像头权限…';
       try {
         await this.cameraTracker.start();
-        this.activeInputMode = 'camera';
+        if (seq !== this._modeSeq) {
+          this.cameraTracker.stop();
+          return;
+        }
+        this.showToast('已切换至摄像头追球（触屏与体感已自动关闭）', 2000);
       } catch {
+        if (seq !== this._modeSeq) return;
         this.cameraTracker.stop();
         this._setCameraHudVisible(false);
         this.activeInputMode = 'manual';
       }
     } else if (mode === 'motion') {
+      this.activeInputMode = 'motion';
+      this._syncModeButtons();
       this._setMotionHudVisible(true);
       try {
         await this.motionController.start();
-        this.activeInputMode = 'motion';
+        if (seq !== this._modeSeq) {
+          this.motionController.stop();
+          return;
+        }
+        this.showToast('已切换至体感甩抛（触屏与摄像头已自动关闭）', 2000);
       } catch {
+        if (seq !== this._modeSeq) return;
         this.motionController.stop();
         this._setMotionHudVisible(false);
         this.activeInputMode = 'manual';
       }
     } else {
-      if (this.activeInputMode !== 'manual') {
+      const wasOther = this.activeInputMode !== 'manual';
+      this.activeInputMode = 'manual';
+      if (wasOther) {
         this.showToast('已切回触屏 / 鼠标甩抛模式', 1500);
       }
-      this.activeInputMode = 'manual';
     }
 
-    this._syncModeButtons();
+    if (seq === this._modeSeq) {
+      this._syncModeButtons();
+    }
   }
 
   _issueTicketFromLiveCanvas() {

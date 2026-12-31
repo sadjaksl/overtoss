@@ -20,6 +20,8 @@ export class MotionTossController {
     this.cooldownUntil = 0;
     this.grav = { x: 0, y: 0, z: 0 };
     this.hasEventData = false;
+    this._sessionToken = 0;
+    this._noDataTimer = null;
     this._boundHandler = this._handleMotion.bind(this);
   }
 
@@ -46,9 +48,14 @@ export class MotionTossController {
       throw new Error(msg);
     }
 
+    this.stop();
+    const token = ++this._sessionToken;
+
     // iOS 13+ 必须在用户点击手势内显式申请权限
     if (typeof DeviceMotionEvent.requestPermission === 'function') {
       const perm = await DeviceMotionEvent.requestPermission();
+      // 若等待授权期间用户已切换到其他模式，立即中止且绝不注册监听
+      if (token !== this._sessionToken) return;
       if (perm !== 'granted') {
         const msg = '未授权运动与方向传感器，请允许后重试';
         this.onStatus(msg, true);
@@ -56,21 +63,28 @@ export class MotionTossController {
       }
     }
 
+    if (token !== this._sessionToken) return;
+
     this.active = true;
     this.hasEventData = false;
     window.addEventListener('devicemotion', this._boundHandler, { passive: true });
     this.onStatus('体感已就绪：点右上角 × 关掉此框不挡画布，握稳手机向上甩动即可抛印');
 
     // 若 1.8 秒后依然没有任何传感器数据（如台式机浏览器），给出温和提示
-    setTimeout(() => {
-      if (this.active && !this.hasEventData) {
+    this._noDataTimer = setTimeout(() => {
+      if (this.active && token === this._sessionToken && !this.hasEventData) {
         this.onStatus('当前电脑端无加速度计，请用手机打开 HTTPS 链接体验甩抛', false);
       }
     }, 1800);
   }
 
   stop() {
+    this._sessionToken += 1;
     this.active = false;
+    if (this._noDataTimer) {
+      clearTimeout(this._noDataTimer);
+      this._noDataTimer = null;
+    }
     window.removeEventListener('devicemotion', this._boundHandler);
     this.onGauge(0);
   }
