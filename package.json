@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build-standalone.mjs",
-    "test": "node --test tests/engine.test.mjs",
+    "build:v2": "node scripts/build-v2-standalone.mjs",
+    "test": "node --test tests/engine.test.mjs tests/v2.test.mjs",
+    "test:v2": "node --test tests/v2.test.mjs",
     "serve": "node scripts/dev-server.mjs"
   },
   "engines": {

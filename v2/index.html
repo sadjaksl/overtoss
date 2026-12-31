@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#EEE9DF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>叠抛 OVERTOSS V2 · 剑玉叠色与暗纹彩蛋交互版</title>
+  <link rel="stylesheet" href="./src/styles.css?v=1" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部极简展台控制栏 -->
+    <header class="topbar">
+      <div class="brand-row">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <div class="brand-text">
+            <h1>叠抛 <span class="en">OVERTOSS</span> <span class="ver-tag">V2</span></h1>
+            <p class="subtitle">剑玉重力叠印 · 接球暗纹共创版</p>
+          </div>
+        </div>
+
+        <!-- 手机端右上角快捷出票入口 -->
+        <button id="btnMobileFinish" class="tool-btn primary mobile-only-cta" type="button">
+          <span>🧾</span> 出票
+        </button>
+      </div>
+
+      <nav class="toolbar" aria-label="交互模式与功能栏">
+        <div class="mode-switch" role="group" aria-label="交互模式切换（严格互斥）">
+          <button id="btnModeManual" class="mode-btn active" type="button" data-mode="manual">
+            <span>🖐️</span> <span id="manualModeLabel">鼠标甩抛</span>
+          </button>
+          <button id="btnModeCam" class="mode-btn" type="button" data-mode="camera">
+            <span>📷</span> <span id="cameraModeLabel">摄像头追球</span>
+            <i class="btn-live-dot" aria-hidden="true"></i>
+          </button>
+          <button id="btnModeMotion" class="mode-btn" type="button" data-mode="motion">
+            <span>📱</span> <span id="motionModeLabel">体感甩抛</span>
+            <i class="btn-live-dot" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <button id="btnMultiToss" class="tool-btn accent-soft" type="button" title="一键模拟 2–3 位玩家同时向上抛球并触发共振彩蛋">
+          <span>✨</span> 模拟多人同抛
+        </button>
+
+        <button id="btnSound" class="tool-btn is-on" type="button" aria-pressed="true" title="开关原木与风铃音效">
+          <span id="soundIcon">🔊</span> 音效
+        </button>
+
+        <button id="btnArchive" class="tool-btn" type="button" title="查看本地持久化作品档案">
+          <span>🗂️</span> 档案 <em id="archiveCount" class="badge">0</em>
+        </button>
+
+        <button id="btnClear" class="tool-btn subtle" type="button" title="清空画布重新开始">
+          重置
+        </button>
+
+        <button id="btnFinish" class="tool-btn primary desktop-cta" type="button" title="放回剑玉并打印热敏票根、透卡灯箱与高清海报">
+          <span>🧾</span> 放回剑玉 · 出票
+        </button>
+      </nav>
+    </header>
+
+    <!-- 中央画廊海报舞台 -->
+    <main class="stage-wrap">
+      <div class="poster-stage" id="posterStage">
+        <canvas id="artCanvas"></canvas>
+
+        <!-- 若在禁用脚本的内置预览窗口打开，显示引导；正常打开时由 JS 立即移除 -->
+        <div id="jsBlockedTip" class="js-blocked-tip">
+          <div class="js-blocked-card">
+            <div style="font-size:28px;margin-bottom:8px;">↗️</div>
+            <div style="font-size:16px;font-weight:700;color:#232d4b;margin-bottom:8px;">请点击右上角「使用浏览器打开」</div>
+            <div style="font-size:13px;line-height:1.65;color:#5d6070;">
+              当前预览窗口禁用了交互脚本，请使用系统浏览器或微信正常访问链接，即可体验完整剑玉抛接叠色与透卡互动。
+            </div>
+          </div>
+        </div>
+
+        <!-- 顶部温和操作引导浮条（首次抛球后优雅淡出） -->
+        <div class="stage-hint" id="stageHint">
+          <span class="hint-dot"></span>
+          <span id="hintText">在下方拿起 1–3 把剑玉，画布上<strong>向上一甩</strong>抛球；下落亮环时<strong>点圆环 / 按空格</strong>即可接住开暗纹彩蛋！</span>
+        </div>
+
+        <!-- 彩蛋与状态胶囊提示 -->
+        <div class="easter-toast" id="easterToast" role="status" aria-live="polite"></div>
+
+        <!-- 手机瞬发体感甩抛悬浮条（1~9 九宫格 + 回顿接球；点 × 藏框后台继续运行） -->
+        <aside id="motionHud" class="floating-hud motion-hud hidden" aria-label="体感甩抛控制台">
+          <div class="hud-header">
+            <span class="hud-title">📱 瞬发体感 · 一抛一接</span>
+            <button id="motionCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏设置框，画布零遮挡继续体感" aria-label="隐藏设置框">×</button>
+          </div>
+          <div class="motion-feedback-row">
+            <div id="motionGridMini" class="motion-grid-mini" aria-label="1到9号九宫格落点指示">
+              <span class="grid-dot" data-cell="1">1</span>
+              <span class="grid-dot" data-cell="2">2</span>
+              <span class="grid-dot" data-cell="3">3</span>
+              <span class="grid-dot" data-cell="4">4</span>
+              <span class="grid-dot" data-cell="5">5</span>
+              <span class="grid-dot" data-cell="6">6</span>
+              <span class="grid-dot" data-cell="7">7</span>
+              <span class="grid-dot" data-cell="8">8</span>
+              <span class="grid-dot" data-cell="9">9</span>
+            </div>
+            <div class="motion-feedback-meta">
+              <div id="motionCellBadge" class="motion-cell-badge">等待瞬发甩动</div>
+              <div class="motion-meter-track">
+                <div id="motionMeterFill" class="motion-meter-fill"></div>
+              </div>
+              <button id="motionMirrorBtn" class="hud-mini-btn motion-mirror-btn" type="button" aria-pressed="false">⇄ 左右镜像：关</button>
+            </div>
+          </div>
+          <div class="hud-mode-row">
+            <button class="hud-seg-btn motion-sens-btn" data-sens="low" type="button">轻敏</button>
+            <button class="hud-seg-btn motion-sens-btn active" data-sens="medium" type="button">标准</button>
+            <button class="hud-seg-btn motion-sens-btn" data-sens="high" type="button">灵敏</button>
+          </div>
+          <p id="motionStatusText" class="hud-note">↖左甩 / ↑内扣 / ↗右甩 抛球；下落亮环时轻顿一下稳接开彩蛋（点 × 藏框）</p>
+          <button id="motionStopBtn" class="hud-stop-btn" type="button">停止体感 · 切回触屏</button>
+        </aside>
+      </div>
+    </main>
+
+    <!-- 底部原木剑玉架：以器选色（支持 1–3 人同时拿起共创） -->
+    <footer class="kendama-dock">
+      <div class="dock-left">
+        <div class="dock-title">原木剑玉架 · 以器选色</div>
+        <div class="dock-desc" id="dockStatus">已拿起 <strong>1</strong> 把（支持 1–3 人同台共抛）</div>
+      </div>
+
+      <div class="kendama-rack" id="kendamaRack" role="group" aria-label="选择原木剑玉颜色"></div>
+
+      <div class="dock-right">
+        <div class="shortcut-tip">
+          <kbd>上甩</kbd> 抛球 · <kbd>空格 / 点环</kbd> 接球开彩蛋 · <kbd>1-4</kbd> 切剑玉
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 微信通话同款：全屏自由拖拽 + 左右磁吸贴边 AI 摄像头悬浮窗（PiP） -->
+  <aside id="cameraHud" class="floating-hud camera-hud hidden" aria-label="AI 摄像头追球悬浮窗">
+    <div id="camDragHandle" class="hud-header cam-drag-handle" title="按住拖动移动位置">
+      <span class="hud-title"><span class="drag-grip" aria-hidden="true">⋮⋮</span> 📷 AI 追球</span>
+      <div class="hud-actions">
+        <button id="camMiniBtn" class="hud-mini-btn" type="button" title="缩成微信通话小窗，自由拖动贴边">小窗</button>
+        <button id="camFlipBtn" class="hud-mini-btn" type="button" title="切换前后摄像头">切镜头</button>
+        <button id="camCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏浮窗，后台继续追球" aria-label="隐藏浮窗">×</button>
+      </div>
+    </div>
+
+    <div id="camPreviewWrap" class="cam-preview-wrap" title="球体模式点画面聚焦 · 小窗时按住拖动或轻点展开">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="camOverlay" width="260" height="195"></canvas>
+      <span id="camTapTip" class="cam-tap-tip">把彩色球对准圆圈点聚焦 · 或直接点球</span>
+      <button id="camMiniHideBtn" class="pip-mini-close" type="button" aria-label="隐藏小窗">×</button>
+    </div>
+
+    <div class="cam-controls-body">
+      <div class="hud-mode-row">
+        <button class="hud-seg-btn cam-target-btn active" data-target="fingertip" type="button">☝️ 指尖</button>
+        <button class="hud-seg-btn cam-target-btn" data-target="fist" type="button">✊ 拳头</button>
+        <button class="hud-seg-btn cam-target-btn" data-target="ball" type="button">🔴 球体</button>
+      </div>
+      <div id="camLoadWrap" class="motion-meter-track hidden" aria-label="AI 模型下载进度">
+        <div id="camLoadFill" class="motion-meter-fill"></div>
+      </div>
+      <button id="camRetryAiBtn" class="hud-focus-btn hidden" type="button">🔄 重试加载 AI 模型</button>
+      <button id="camFocusBtn" class="hud-focus-btn hidden" type="button">🎯 聚焦锁定球体</button>
+      <p id="camStatusText" class="hud-note">正在准备 AI 手部识别…</p>
+      <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
+    </div>
+  </aside>
+
+  <!-- 出票带走物弹窗：桌面双栏展陈 / 手机顶部 3 页签切换（透卡灯箱 / 热敏票根 / 高清海报） -->
+  <div class="modal-backdrop hidden" id="takeawayModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card takeaway-card">
+      <button class="modal-close" id="btnCloseModal" type="button" aria-label="关闭">✕</button>
+
+      <div class="modal-header">
+        <div>
+          <span class="modal-kicker" id="modalKicker">EXHIBITION TAKEAWAY PREVIEW · EDITION NO.0001</span>
+          <h2 id="modalTitle">你的专属叠印票根与实体透卡</h2>
+        </div>
+        <div class="modal-actions desktop-modal-actions">
+          <button id="btnDownloadPoster" class="tool-btn primary" type="button">
+            <span>🖼️</span> 下载真彩高清海报
+          </button>
+          <button id="btnDownloadTicket" class="tool-btn" type="button">
+            <span>🧾</span> 保存热敏票根
+          </button>
+          <button id="btnShareCurrent" class="tool-btn hidden" type="button">
+            <span>↗</span> 分享
+          </button>
+          <button id="btnNextSession" class="tool-btn accent-soft" type="button">
+            <span>↻</span> 归档并开启下一局
+          </button>
+        </div>
+      </div>
+
+      <!-- 手机竖屏三页签切换栏（桌面端也提供轻巧切海报视图） -->
+      <div class="takeaway-tabs" id="takeawayTabs" role="tablist" aria-label="出票内容切换">
+        <button class="takeaway-tab active" type="button" role="tab" data-tab="pvc" aria-selected="true">✨ 透卡灯箱</button>
+        <button class="takeaway-tab" type="button" role="tab" data-tab="receipt" aria-selected="false">🧾 热敏票根</button>
+        <button class="takeaway-tab" type="button" role="tab" data-tab="poster" aria-selected="false">🖼️ 高清海报</button>
+      </div>
+
+      <div class="modal-grid" id="takeawayGrid" data-active-tab="pvc">
+        <!-- 面板 A（桌面左栏 / 手机「热敏票根」页签）：拟真热敏出纸槽 + 2x 高清 1-bit 网点小票图片 -->
+        <section class="receipt-col tab-pane" data-pane="receipt">
+          <div class="printer-slot" aria-hidden="true">
+            <div class="printer-led"></div>
+            <span>RISO THERMAL PRINTER · 80MM</span>
+          </div>
+          <div class="receipt-paper-wrap">
+            <div class="receipt-paper" id="receiptPaper">
+              <img id="receiptImg" class="saveable-img" alt="叠抛 OVERTOSS 80mm 黑白网点热敏票根" />
+            </div>
+          </div>
+          <p class="save-tip">💡 手机 / 微信可直接<strong>长按上方票根</strong>保存到相册</p>
+        </section>
+
+        <!-- 面板 B（桌面右栏 / 手机「透卡灯箱」页签）：交互式可拖拽半透明 PVC 叠色透卡工作台 -->
+        <section class="cards-col tab-pane" data-pane="pvc">
+          <div class="cards-head">
+            <h3>✨ 掌心叠色透卡 · 拖着卡片重叠看看！</h3>
+            <p id="cardPickupGuide">请从展台色卡架领取对应透卡，叠入透明卡套对着光看，即可重现屏幕里的叠色魔法。</p>
+          </div>
+
+          <div class="lightbox-stage" id="lightboxStage">
+            <div class="lightbox-watermark">BACKLIGHT · 拖拽卡片重叠透光预览</div>
+            <div class="pvc-playground" id="pvcPlayground"></div>
+          </div>
+
+          <div class="recipe-summary" id="recipeSummary"></div>
+        </section>
+
+        <!-- 面板 C（手机「高清海报」页签 / 桌面切海报预览）：真彩高清版画海报图片 -->
+        <section class="poster-col tab-pane" data-pane="poster">
+          <div class="poster-preview-frame">
+            <img id="posterImg" class="saveable-img poster-preview-img" alt="叠抛 OVERTOSS 真彩高清海报" />
+          </div>
+          <p class="save-tip">💡 手机 / 微信可直接<strong>长按上方海报</strong>保存到相册</p>
+        </section>
+      </div>
+
+      <!-- 手机端底部操作条 -->
+      <div class="mobile-modal-footer">
+        <button id="btnMobileDownload" class="tool-btn primary" type="button">⬇ 下载当前图片</button>
+        <button id="btnMobileShare" class="tool-btn hidden" type="button">↗ 分享</button>
+        <button id="btnMobileNext" class="tool-btn accent-soft" type="button">↻ 归档下一局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 持久化历史归档画廊抽屉 -->
+  <div class="modal-backdrop hidden" id="archiveModal" role="dialog" aria-modal="true" aria-labelledby="archiveTitle">
+    <div class="modal-card archive-card">
+      <button class="modal-close" id="btnCloseArchive" type="button" aria-label="关闭">✕</button>
+      <div class="modal-header">
+        <div>
+          <span class="modal-kicker">EXHIBITION ARCHIVE · V2 本地持久化档案</span>
+          <h2 id="archiveTitle">叠抛共创作品集</h2>
+        </div>
+        <div class="modal-actions">
+          <button id="btnClearArchive" class="tool-btn subtle danger-text" type="button">清空档案</button>
+        </div>
+      </div>
+      <div class="archive-grid" id="archiveGrid">
+        <p class="archive-empty">还没有归档作品哦～完成一局并点击「归档并开启下一局」后，作品会持久保存在当前设备。</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/js/main.js?v=1"></script>
+</body>
+</html>
