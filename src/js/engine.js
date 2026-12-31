@@ -41,6 +41,79 @@ export function mapForceToCanvasTarget({
   return { targetX, targetY, stampEnergy };
 }
 
+export const GRID_CELL_LABELS = [
+  '',
+  '↖ 左上 · 1号格',
+  '↑ 正上 · 2号格',
+  '↗ 右上 · 3号格',
+  '↖ 左中 · 4号格',
+  '↑ 正中 · 5号格',
+  '↗ 右中 · 6号格',
+  '↖ 左下 · 7号格',
+  '↑ 正下 · 8号格',
+  '↗ 右下 · 9号格'
+];
+
+/**
+ * 瞬发平面甩抛 → 1~9 九宫格落点映射：
+ * - dirX ∈ [-1, 1] 决定左/中/右三列（deadzone ±0.24 保证直上甩稳落中列 2/5/8）
+ * - forceNorm ∈ [0, 1] 决定高度（轻力落 7/8/9 底行、中力落 4/5/6 中行、大力冲 1/2/3 顶行）
+ */
+export function mapPlanarFlickToGridTarget({
+  width,
+  height,
+  dirX = 0,
+  forceNorm = 0.5,
+  jitterX = 0,
+  jitterY = 0
+}) {
+  const safeDirX = clamp(Number.isFinite(dirX) ? dirX : 0, -1, 1);
+  const safeForce = clamp(Number.isFinite(forceNorm) ? forceNorm : 0.5, 0, 1);
+
+  const deadzone = 0.24;
+  let col = 1; // 0=左, 1=中, 2=右
+  if (safeDirX < -deadzone) col = 0;
+  else if (safeDirX > deadzone) col = 2;
+
+  let row = 1; // 0=上(1/2/3), 1=中(4/5/6), 2=下(7/8/9)
+  if (safeForce >= 0.66) row = 0;
+  else if (safeForce < 0.33) row = 2;
+
+  const cell = row * 3 + col + 1;
+
+  // 三列中心分布在 20% / 50% / 80%，并按偏转幅度微调列内位置，手感更细腻自然
+  const colCenters = [0.20, 0.50, 0.80];
+  let subOffset = 0;
+  if (col === 0) {
+    const excess = (Math.abs(safeDirX) - deadzone) / (1 - deadzone);
+    subOffset = (0.5 - excess) * 0.10; // 越明显向左越靠近左边缘
+  } else if (col === 2) {
+    const excess = (Math.abs(safeDirX) - deadzone) / (1 - deadzone);
+    subOffset = (excess - 0.5) * 0.10; // 越明显向右越靠近右边缘
+  } else {
+    subOffset = safeDirX * 0.18;
+  }
+
+  const minX = width * 0.11;
+  const maxX = width * 0.89;
+  const topY = height * 0.15;
+  const bottomY = height * 0.84;
+
+  const targetX = clamp(width * (colCenters[col] + subOffset) + jitterX, minX, maxX);
+  const targetY = clamp(bottomY - (bottomY - topY) * safeForce + jitterY, topY, bottomY);
+  const stampEnergy = clamp(0.42 + safeForce * 0.54, 0.38, 0.98);
+
+  return {
+    cell,
+    row,
+    col,
+    label: GRID_CELL_LABELS[cell] || `${cell}号格`,
+    targetX,
+    targetY,
+    stampEnergy
+  };
+}
+
 export class OvertossEngine {
   constructor(options = {}) {
     this.width = options.width || DEFAULT_WIDTH;

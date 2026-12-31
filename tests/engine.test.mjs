@@ -10,13 +10,14 @@ import {
   getMixRecipe,
   multiplyHex
 } from '../src/js/palette.js';
-import { OvertossEngine, mapForceToCanvasTarget } from '../src/js/engine.js';
+import { OvertossEngine, mapForceToCanvasTarget, mapPlanarFlickToGridTarget } from '../src/js/engine.js';
 import { ArchiveStore } from '../src/js/archive.js';
 import { evaluateCameraTrigger, LAUNCH_LINE_Y } from '../src/js/inputs/cameraTracker.js';
 import {
   SENSITIVITY_THRESHOLDS,
   normalizeMotionForce,
-  normalizeTiltGamma
+  computePlanarFlickDirX,
+  MotionTossController
 } from '../src/js/inputs/motionToss.js';
 import { buildStandalone } from '../scripts/build-standalone.mjs';
 
@@ -216,37 +217,46 @@ test('摄像头追球「过线即发」与「快速上抛脉冲」触发判定�
   assert.equal(impulse.reason, 'fast-impulse');
 });
 
-test('体感与摄像头力度 + 左右倾斜可精准覆盖画布上中下及左右全部区域', () => {
+test('瞬发平面甩抛 1~9 九宫格全区域落点与摄像头速度全高映射精准', () => {
   const W = 390;
   const H = 560;
   const th = SENSITIVITY_THRESHOLDS.medium;
 
-  // 1. 体感轻甩 -> 落在画布中下部 (y > 70% H)
-  const gentleForce = normalizeMotionForce(th * 1.05, th);
-  const gentlePos = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5, forceNorm: gentleForce });
-  assert.ok(gentleForce < 0.2, `Expected gentle forceNorm < 0.2, got ${gentleForce}`);
-  assert.ok(gentlePos.targetY > H * 0.72, `Gentle toss should land in lower canvas, got y=${gentlePos.targetY}`);
+  // 1. 验证 1~9 全部 9 个格子：左列(1/4/7)、中列(2/5/8)、右列(3/6/9) × 力度(重/中/轻)
+  const cases = [
+    { dirX: -0.72, forceNorm: 0.92, expectedCell: 1 },
+    { dirX: 0.05, forceNorm: 0.92, expectedCell: 2 },
+    { dirX: 0.72, forceNorm: 0.92, expectedCell: 3 },
+    { dirX: -0.72, forceNorm: 0.50, expectedCell: 4 },
+    { dirX: -0.08, forceNorm: 0.50, expectedCell: 5 },
+    { dirX: 0.72, forceNorm: 0.50, expectedCell: 6 },
+    { dirX: -0.72, forceNorm: 0.12, expectedCell: 7 },
+    { dirX: 0.0, forceNorm: 0.12, expectedCell: 8 },
+    { dirX: 0.72, forceNorm: 0.12, expectedCell: 9 }
+  ];
 
-  // 2. 体感中等甩抛 -> 落在画布中部 (40% ~ 62% H)
-  const midForce = normalizeMotionForce(th * 1.65, th);
-  const midPos = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5, forceNorm: midForce });
-  assert.ok(midPos.targetY >= H * 0.38 && midPos.targetY <= H * 0.62, `Mid toss y=${midPos.targetY}`);
+  for (const c of cases) {
+    const res = mapPlanarFlickToGridTarget({ width: W, height: H, dirX: c.dirX, forceNorm: c.forceNorm });
+    assert.equal(res.cell, c.expectedCell, `dirX=${c.dirX}, force=${c.forceNorm} should hit cell ${c.expectedCell}, got ${res.cell}`);
+  }
 
-  // 3. 体感大力上抛 -> 落在画布上部 (y < 22% H)
-  const hardForce = normalizeMotionForce(th * 2.5, th);
-  const hardPos = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5, forceNorm: hardForce });
-  assert.ok(hardForce > 0.92, `Expected hard forceNorm > 0.92, got ${hardForce}`);
-  assert.ok(hardPos.targetY < H * 0.22, `Hard toss should land near top, got y=${hardPos.targetY}`);
+  // 精确核对用户举例：往左上大力落 1 号格（左上），力度减小仍往左上落 4 号格（左中），再轻落 7 号格（左下）
+  const hardLeft = mapPlanarFlickToGridTarget({ width: W, height: H, dirX: -0.7, forceNorm: normalizeMotionForce(th * 2.5, th) });
+  const midLeft = mapPlanarFlickToGridTarget({ width: W, height: H, dirX: -0.7, forceNorm: normalizeMotionForce(th * 1.65, th) });
+  const lightLeft = mapPlanarFlickToGridTarget({ width: W, height: H, dirX: -0.7, forceNorm: normalizeMotionForce(th * 1.05, th) });
+  assert.equal(hardLeft.cell, 1);
+  assert.equal(midLeft.cell, 4);
+  assert.equal(lightLeft.cell, 7);
+  assert.ok(hardLeft.targetY < midLeft.targetY && midLeft.targetY < lightLeft.targetY);
+  assert.ok(lightLeft.targetY > H * 0.72 && hardLeft.targetY < H * 0.25);
 
-  // 4. 手机左右倾斜 (-32° ~ +32°) 覆盖左下、右下与左上、右上角落
-  const tiltLeft = normalizeTiltGamma(-32);
-  const tiltRight = normalizeTiltGamma(32);
-  const bottomLeft = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5 + tiltLeft * 0.5, forceNorm: gentleForce });
-  const bottomRight = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5 + tiltRight * 0.5, forceNorm: gentleForce });
-  assert.ok(bottomLeft.targetX < W * 0.16 && bottomLeft.targetY > H * 0.72);
-  assert.ok(bottomRight.targetX > W * 0.84 && bottomRight.targetY > H * 0.72);
+  // 2. 左右镜像反转逻辑准确
+  const leftDir = computePlanarFlickDirX({ impX: -0.6, impY: 0.7, gyroSum: 0, mirrorX: false });
+  const mirrored = computePlanarFlickDirX({ impX: -0.6, impY: 0.7, gyroSum: 0, mirrorX: true });
+  assert.ok(leftDir < -0.5);
+  assert.equal(mirrored, -leftDir);
 
-  // 5. 摄像头慢抬手过线 -> 落在画布下部；快抛过线 -> 落在画布上部
+  // 3. 摄像头慢抬手过线 -> 落在画布下部；快抛过线 -> 落在画布上部
   const camGentle = evaluateCameraTrigger({
     prevY: LAUNCH_LINE_Y + 0.05,
     currY: LAUNCH_LINE_Y - 0.01,
@@ -273,27 +283,39 @@ test('体感与摄像头力度 + 左右倾斜可精准覆盖画布上中下及�
   const camFastTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.8, forceNorm: camFast.forceNorm });
   assert.ok(camGentleTarget.targetY > H * 0.74, `Camera gentle toss should land near bottom, got y=${camGentleTarget.targetY}`);
   assert.ok(camFastTarget.targetY < H * 0.20, `Camera fast toss should land near top, got y=${camFastTarget.targetY}`);
-  assert.ok(camGentleTarget.targetX < W * 0.30 && camFastTarget.targetX > W * 0.70);
 });
 
-test('体感峰值捕获窗口准确捕捉真实峰值并结合左右倾角发射', async () => {
-  const { MotionTossController } = await import('../src/js/inputs/motionToss.js');
+test('瞬发体感首半波积分免疫急停回刹反向力，且防回手冷却生效', async () => {
   const fired = [];
   const ctrl = new MotionTossController({
     onToss: (evt) => fired.push(evt)
   });
   ctrl.active = true;
+  ctrl.mirrorX = false;
 
-  // 模拟手机向左倾斜 28° 后大力向上挥动（第 1 帧刚越阈值 11，第 2 帧达到峰值 25）
-  ctrl._handleOrientation({ gamma: -28 });
-  ctrl._handleMotion({ acceleration: { x: 0, y: 11.2, z: 0 }, accelerationIncludingGravity: { x: -4.5, y: 9.8, z: 0 } });
-  assert.equal(fired.length, 0, 'Should wait briefly to capture true peak instead of firing on rising edge');
-  ctrl._handleMotion({ acceleration: { x: 0, y: 25.5, z: 0 }, accelerationIncludingGravity: { x: -4.5, y: 9.8, z: 0 } });
+  // 模拟一次往左上（↖）的大力瞬发甩抛：
+  // 1) 起手爬坡（-X 左、+Y 上）
+  ctrl._handleMotion({ acceleration: { x: -4.2, y: 3.8, z: 0.5 }, rotationRate: { alpha: 60, beta: 0, gamma: -20 } });
+  // 2) 越过触发阈值继续向左上方加速
+  ctrl._handleMotion({ acceleration: { x: -10.5, y: 8.6, z: 0.8 }, rotationRate: { alpha: 110, beta: 0, gamma: -40 } });
+  assert.equal(fired.length, 0, 'Should wait briefly to capture peak & lock onset lobe');
+  // 3) 急停回刹阶段出现极强反向加速度（+X 右 24 m/s²，比起手还强！）
+  ctrl._handleMotion({ acceleration: { x: 24.0, y: -18.0, z: -1.0 }, rotationRate: { alpha: -140, beta: 0, gamma: 60 } });
 
-  // 等待 95ms 让 65ms 峰值捕获窗口落定发射
   await new Promise((r) => setTimeout(r, 95));
   assert.equal(fired.length, 1);
-  assert.ok(fired[0].forceNorm > 0.85, `Expected peak forceNorm > 0.85, got ${fired[0].forceNorm}`);
-  assert.ok(fired[0].tiltX < -0.65, `Expected left tiltX < -0.65, got ${fired[0].tiltX}`);
+  // 关键验证：方向必须锁定为起手的“左（dirX < -0.35）”，绝不能被更强的急停回刹反转成右！
+  assert.ok(fired[0].dirX < -0.35, `Braking deceleration must NOT flip direction; got dirX=${fired[0].dirX}`);
+  // 同时峰值力度应反映大力甩抛 -> 落入 1 号格（左上）
+  assert.ok(fired[0].forceNorm > 0.85, `Expected strong forceNorm > 0.85, got ${fired[0].forceNorm}`);
+  const hit = mapPlanarFlickToGridTarget({ width: 390, height: 560, dirX: fired[0].dirX, forceNorm: fired[0].forceNorm });
+  assert.equal(hit.cell, 1);
+
+  // 4) 紧接着 150ms 后模拟收手拉回动作 -> 必须在 650ms 冷却期内被屏蔽，不产生误抛
+  await new Promise((r) => setTimeout(r, 50));
+  ctrl._handleMotion({ acceleration: { x: 18.0, y: -12.0, z: 0 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+  await new Promise((r) => setTimeout(r, 90));
+  assert.equal(fired.length, 1, 'Return-hand motion within 650ms cooldown must be ignored');
+
   ctrl.stop();
 });

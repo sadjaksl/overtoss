@@ -722,6 +722,75 @@ button {
   transition: width 0.08s linear;
 }
 
+/* 迷你 1~9 九宫格亮灯指示器 */
+.motion-feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.motion-grid-mini {
+  display: grid;
+  grid-template-columns: repeat(3, 18px);
+  grid-template-rows: repeat(3, 18px);
+  gap: 3px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(164, 152, 138, 0.14);
+  flex-shrink: 0;
+}
+
+.grid-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.78);
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.grid-dot.is-hit {
+  background: var(--accent-coral);
+  color: #ffffff;
+  transform: scale(1.1);
+  box-shadow: 0 2px 8px rgba(239, 132, 101, 0.45);
+}
+
+.motion-feedback-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.motion-cell-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.motion-mirror-btn {
+  align-self: flex-start;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  border: 1px solid rgba(164, 152, 138, 0.25);
+}
+
+.motion-mirror-btn.is-on {
+  background: #fff3ec;
+  border-color: rgba(239, 132, 101, 0.65);
+  color: #b64e32;
+  font-weight: 600;
+}
+
 /* 底部混色配方栏 */
 .print-meta-bottom {
   display: flex;

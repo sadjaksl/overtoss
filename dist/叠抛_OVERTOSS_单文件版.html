@@ -732,6 +732,75 @@ button {
   transition: width 0.08s linear;
 }
 
+/* 迷你 1~9 九宫格亮灯指示器 */
+.motion-feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.motion-grid-mini {
+  display: grid;
+  grid-template-columns: repeat(3, 18px);
+  grid-template-rows: repeat(3, 18px);
+  gap: 3px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(164, 152, 138, 0.14);
+  flex-shrink: 0;
+}
+
+.grid-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.78);
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.grid-dot.is-hit {
+  background: var(--accent-coral);
+  color: #ffffff;
+  transform: scale(1.1);
+  box-shadow: 0 2px 8px rgba(239, 132, 101, 0.45);
+}
+
+.motion-feedback-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.motion-cell-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.motion-mirror-btn {
+  align-self: flex-start;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  border: 1px solid rgba(164, 152, 138, 0.25);
+}
+
+.motion-mirror-btn.is-on {
+  background: #fff3ec;
+  border-color: rgba(239, 132, 101, 0.65);
+  color: #b64e32;
+  font-weight: 600;
+}
+
 /* 底部混色配方栏 */
 .print-meta-bottom {
   display: flex;
@@ -1406,21 +1475,38 @@ button {
           <!-- 底部轻吐司提示（模式反馈/权限提示） -->
           <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
 
-          <!-- 手机体感甩抛悬浮条（点 × 隐藏设置框、画布零遮挡继续甩抛） -->
+          <!-- 手机瞬发体感甩抛悬浮条（含 1~9 九宫格亮灯校验 + 左右镜像；点 × 藏框不挡画布） -->
           <aside id="motionHud" class="floating-hud motion-hud is-hidden" aria-label="体感甩抛控制台">
             <div class="hud-header">
-              <span class="hud-title">📱 体感甩抛设置</span>
+              <span class="hud-title">📱 瞬发体感甩抛</span>
               <button id="motionCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏设置框，画布零遮挡继续体感" aria-label="隐藏设置框">×</button>
             </div>
-            <div class="motion-meter-track">
-              <div id="motionMeterFill" class="motion-meter-fill"></div>
+            <div class="motion-feedback-row">
+              <div id="motionGridMini" class="motion-grid-mini" aria-label="1到9号九宫格落点指示">
+                <span class="grid-dot" data-cell="1">1</span>
+                <span class="grid-dot" data-cell="2">2</span>
+                <span class="grid-dot" data-cell="3">3</span>
+                <span class="grid-dot" data-cell="4">4</span>
+                <span class="grid-dot" data-cell="5">5</span>
+                <span class="grid-dot" data-cell="6">6</span>
+                <span class="grid-dot" data-cell="7">7</span>
+                <span class="grid-dot" data-cell="8">8</span>
+                <span class="grid-dot" data-cell="9">9</span>
+              </div>
+              <div class="motion-feedback-meta">
+                <div id="motionCellBadge" class="motion-cell-badge">等待瞬发甩动</div>
+                <div class="motion-meter-track">
+                  <div id="motionMeterFill" class="motion-meter-fill"></div>
+                </div>
+                <button id="motionMirrorBtn" class="hud-mini-btn motion-mirror-btn" type="button" aria-pressed="false">⇄ 左右镜像：关</button>
+              </div>
             </div>
             <div class="hud-mode-row">
               <button class="hud-seg-btn motion-sens-btn" data-sens="low" type="button">轻敏</button>
               <button class="hud-seg-btn motion-sens-btn is-active" data-sens="medium" type="button">标准</button>
               <button class="hud-seg-btn motion-sens-btn" data-sens="high" type="button">灵敏</button>
             </div>
-            <p id="motionStatusText" class="hud-note">选好灵敏度后点右上角 × 关掉此框，画布不遮挡照样可甩抛</p>
+            <p id="motionStatusText" class="hud-note">端平手机往 ↖左上 / ↑中 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）</p>
             <button id="motionStopBtn" class="hud-stop-btn" type="button">停止体感 · 切回触屏</button>
           </aside>
         </div>
@@ -2137,6 +2223,78 @@ function mapForceToCanvasTarget({
   const stampEnergy = clamp(0.42 + safeForce * 0.54, 0.38, 0.98);
 
   return { targetX, targetY, stampEnergy };
+}
+const GRID_CELL_LABELS = [
+  '',
+  '↖ 左上 · 1号格',
+  '↑ 正上 · 2号格',
+  '↗ 右上 · 3号格',
+  '↖ 左中 · 4号格',
+  '↑ 正中 · 5号格',
+  '↗ 右中 · 6号格',
+  '↖ 左下 · 7号格',
+  '↑ 正下 · 8号格',
+  '↗ 右下 · 9号格'
+];
+
+/**
+ * 瞬发平面甩抛 → 1~9 九宫格落点映射：
+ * - dirX ∈ [-1, 1] 决定左/中/右三列（deadzone ±0.24 保证直上甩稳落中列 2/5/8）
+ * - forceNorm ∈ [0, 1] 决定高度（轻力落 7/8/9 底行、中力落 4/5/6 中行、大力冲 1/2/3 顶行）
+ */
+function mapPlanarFlickToGridTarget({
+  width,
+  height,
+  dirX = 0,
+  forceNorm = 0.5,
+  jitterX = 0,
+  jitterY = 0
+}) {
+  const safeDirX = clamp(Number.isFinite(dirX) ? dirX : 0, -1, 1);
+  const safeForce = clamp(Number.isFinite(forceNorm) ? forceNorm : 0.5, 0, 1);
+
+  const deadzone = 0.24;
+  let col = 1; // 0=左, 1=中, 2=右
+  if (safeDirX < -deadzone) col = 0;
+  else if (safeDirX > deadzone) col = 2;
+
+  let row = 1; // 0=上(1/2/3), 1=中(4/5/6), 2=下(7/8/9)
+  if (safeForce >= 0.66) row = 0;
+  else if (safeForce < 0.33) row = 2;
+
+  const cell = row * 3 + col + 1;
+
+  // 三列中心分布在 20% / 50% / 80%，并按偏转幅度微调列内位置，手感更细腻自然
+  const colCenters = [0.20, 0.50, 0.80];
+  let subOffset = 0;
+  if (col === 0) {
+    const excess = (Math.abs(safeDirX) - deadzone) / (1 - deadzone);
+    subOffset = (0.5 - excess) * 0.10; // 越明显向左越靠近左边缘
+  } else if (col === 2) {
+    const excess = (Math.abs(safeDirX) - deadzone) / (1 - deadzone);
+    subOffset = (excess - 0.5) * 0.10; // 越明显向右越靠近右边缘
+  } else {
+    subOffset = safeDirX * 0.18;
+  }
+
+  const minX = width * 0.11;
+  const maxX = width * 0.89;
+  const topY = height * 0.15;
+  const bottomY = height * 0.84;
+
+  const targetX = clamp(width * (colCenters[col] + subOffset) + jitterX, minX, maxX);
+  const targetY = clamp(bottomY - (bottomY - topY) * safeForce + jitterY, topY, bottomY);
+  const stampEnergy = clamp(0.42 + safeForce * 0.54, 0.38, 0.98);
+
+  return {
+    cell,
+    row,
+    col,
+    label: GRID_CELL_LABELS[cell] || `${cell}号格`,
+    targetX,
+    targetY,
+    stampEnergy
+  };
 }
 class OvertossEngine {
   constructor(options = {}) {
@@ -3764,36 +3922,47 @@ class CameraTracker {
 
 /* ---- src/js/inputs/motionToss.js ---- */
 /**
- * 叠抛 OVERTOSS — 手机专属「体感甩抛」加速度 + 倾角传感模块
- * 升级特性：
- * 1) 65ms 峰值捕获窗口：等待甩腕真实峰值后再发射，精准区分轻甩（落下方）、中甩（落中部）、重抛（落上方）
- * 2) DeviceOrientation.gamma 标准左右倾角 + 平滑重力回退：手机左倾落左、居中落中、右倾落右，全画幅自由瞄准
- * 3) 兼容 iOS 13+ 同步权限申请与异步会话竞态保护
+ * 叠抛 OVERTOSS — 瞬发平面甩抛体感引擎（位移方向定左中右 + 力度定上中下，1~9 九宫格）
+ * 核心物理算法：
+ * 1) 起手前 60ms 环形缓存 + 首半波加速度积分：在遇到“急停回刹”反向加速度前即刻锁定真实位移方向
+ * 2) 融合陀螺仪瞬时转向角速度（rotationRate）：平移推甩与顺手甩腕双兼容
+ * 3) 68ms 峰值力度窗口：精准区分轻甩（7/8/9）、中甩（4/5/6）、大力（1/2/3）
+ * 4) 650ms 回手静默冷却 + 回稳重武装：防止收手拉回原位时二次误抛
  */
 const SENSITIVITY_THRESHOLDS = {
-  low: 14.5,
-  medium: 10.2,
-  high: 6.8
+  low: 14.0,
+  medium: 9.8,
+  high: 6.6
 };
 
+const MIRROR_STORAGE_KEY = 'overtoss_motion_mirror_x_v1';
+
 /**
- * 将甩动峰值加速度映射到 [0, 1] 力度区间（0 = 轻甩落画布下方，0.5 = 中等落中部，1 = 大力直达顶部）
+ * 将甩动峰值加速度映射到 [0, 1] 力度区间（0 = 轻甩落底行 7/8/9，0.5 = 中等落 4/5/6，1 = 大力冲 1/2/3）
  */
 function normalizeMotionForce(peakMag, threshold = SENSITIVITY_THRESHOLDS.medium) {
   if (!Number.isFinite(peakMag) || !Number.isFinite(threshold) || threshold <= 0) {
     return 0.5;
   }
-  const raw = (peakMag - threshold * 0.94) / (threshold * 1.45);
+  const raw = (peakMag - threshold * 0.92) / (threshold * 1.48);
   const clamped = Math.max(0, Math.min(1, raw));
   return Math.pow(clamped, 0.88);
 }
 
 /**
- * 将手机左右倾角（gamma 度数，左负右正）归一化到 [-1, 1]
+ * 根据首半波起手位移冲量 (impX, impY) 与陀螺仪水平转向分量，计算归一化水平方向 dirX ∈ [-1, 1]
  */
-function normalizeTiltGamma(gammaDeg, maxTiltDeg = 32) {
-  if (!Number.isFinite(gammaDeg)) return 0;
-  return Math.max(-1, Math.min(1, gammaDeg / maxTiltDeg));
+function computePlanarFlickDirX({ impX = 0, impY = 0, gyroSum = 0, mirrorX = false }) {
+  const planarNorm = Math.max(0.06, Math.hypot(impX, impY));
+  const linearDirX = Math.max(-1, Math.min(1, impX / (planarNorm * 0.86)));
+
+  const hasGyro = Math.abs(gyroSum) > 0.7;
+  const gyroDirX = Math.max(-1, Math.min(1, gyroSum / 14));
+  const blended = hasGyro
+    ? Math.max(-1, Math.min(1, linearDirX * 0.72 + gyroDirX * 0.28))
+    : linearDirX;
+
+  return mirrorX ? -blended : blended;
 }
 class MotionTossController {
   constructor({ onToss, onGauge, onStatus }) {
@@ -3803,22 +3972,45 @@ class MotionTossController {
 
     this.active = false;
     this.sensitivity = 'medium';
+    this.mirrorX = this._loadMirrorSetting();
     this.cooldownUntil = 0;
+    this._armed = true;
     this.grav = { x: 0, y: 0, z: 0 };
     this.hasGrav = false;
-    this.smoothGamma = null;
     this.hasEventData = false;
     this._sessionToken = 0;
     this._noDataTimer = null;
+    this._recentSamples = [];
+    this._lastSampleTime = 0;
     this._peakState = null;
     this._peakTimer = null;
-    this._isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/i.test(navigator.userAgent);
     this._boundHandler = this._handleMotion.bind(this);
-    this._boundOrientationHandler = this._handleOrientation.bind(this);
   }
 
   static isSupported() {
     return typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
+  }
+
+  _loadMirrorSetting() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        return localStorage.getItem(MIRROR_STORAGE_KEY) === '1';
+      }
+    } catch {
+      // 忽略
+    }
+    return false;
+  }
+
+  setMirrorX(flag) {
+    this.mirrorX = Boolean(flag);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(MIRROR_STORAGE_KEY, this.mirrorX ? '1' : '0');
+      }
+    } catch {
+      // 忽略
+    }
   }
 
   setSensitivity(level) {
@@ -3843,20 +4035,10 @@ class MotionTossController {
     this.stop();
     const token = ++this._sessionToken;
 
-    // iOS 13+ 同步在用户手势内申请运动与方向权限
-    const reqs = [];
     if (typeof DeviceMotionEvent.requestPermission === 'function') {
-      reqs.push(DeviceMotionEvent.requestPermission().then((r) => ({ type: 'motion', state: r })));
-    }
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      reqs.push(DeviceOrientationEvent.requestPermission().then((r) => ({ type: 'orientation', state: r })).catch(() => ({ type: 'orientation', state: 'denied' })));
-    }
-
-    if (reqs.length > 0) {
-      const results = await Promise.all(reqs);
+      const perm = await DeviceMotionEvent.requestPermission();
       if (token !== this._sessionToken) return;
-      const motionRes = results.find((r) => r.type === 'motion');
-      if (motionRes && motionRes.state !== 'granted') {
+      if (perm !== 'granted') {
         const msg = '未授权运动与方向传感器，请允许后重试';
         this.onStatus(msg, true);
         throw new Error(msg);
@@ -3868,14 +4050,15 @@ class MotionTossController {
     this.active = true;
     this.hasEventData = false;
     this.hasGrav = false;
-    this.smoothGamma = null;
+    this._armed = true;
+    this._recentSamples = [];
+    this._lastSampleTime = 0;
     window.addEventListener('devicemotion', this._boundHandler, { passive: true });
-    window.addEventListener('deviceorientation', this._boundOrientationHandler, { passive: true });
-    this.onStatus('体感就绪：轻甩落下方 · 用力落上方 · 左右倾斜控方向（点 × 可藏框）');
+    this.onStatus('端平手机往 ↖左上 / ↑中 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）');
 
     this._noDataTimer = setTimeout(() => {
       if (this.active && token === this._sessionToken && !this.hasEventData) {
-        this.onStatus('当前电脑端无加速度计，请用手机打开 HTTPS 链接体验甩抛', false);
+        this.onStatus('当前电脑端无加速度计，请用手机打开 HTTPS 链接体验瞬发甩抛', false);
       }
     }, 1800);
   }
@@ -3884,13 +4067,13 @@ class MotionTossController {
     this._sessionToken += 1;
     this.active = false;
     this._clearPeakCapture();
+    this._recentSamples = [];
     if (this._noDataTimer) {
       clearTimeout(this._noDataTimer);
       this._noDataTimer = null;
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('devicemotion', this._boundHandler);
-      window.removeEventListener('deviceorientation', this._boundOrientationHandler);
     }
     this.onGauge(0);
   }
@@ -3901,32 +4084,6 @@ class MotionTossController {
       clearTimeout(this._peakTimer);
       this._peakTimer = null;
     }
-  }
-
-  _handleOrientation(e) {
-    if (!this.active) return;
-    if (typeof e.gamma === 'number' && Number.isFinite(e.gamma)) {
-      // 平滑滤波防止倾斜读数微颤
-      this.smoothGamma = this.smoothGamma == null
-        ? e.gamma
-        : this.smoothGamma * 0.72 + e.gamma * 0.28;
-    }
-  }
-
-  _getCurrentTiltX(peakLx = 0) {
-    let baseTilt = 0;
-    if (this.smoothGamma != null) {
-      baseTilt = normalizeTiltGamma(this.smoothGamma, 30);
-    } else if (this.hasGrav) {
-      // 兼容无 deviceorientation 时的重力横向分量回退（区分 iOS 与 Android 符号约定）
-      const signedX = this._isIOS ? this.grav.x : -this.grav.x;
-      baseTilt = Math.max(-1, Math.min(1, signedX / 5.2));
-    }
-
-    // 轻微融合甩腕瞬间横向速度，让向左右挥甩也有自然偏转手感
-    const signedLx = this._isIOS ? peakLx : -peakLx;
-    const flickNudge = Math.max(-0.28, Math.min(0.28, signedLx / 26));
-    return Math.max(-1, Math.min(1, baseTilt + flickNudge));
   }
 
   _commitPeakToss() {
@@ -3942,11 +4099,20 @@ class MotionTossController {
 
     const threshold = SENSITIVITY_THRESHOLDS[this.sensitivity] || SENSITIVITY_THRESHOLDS.medium;
     const forceNorm = normalizeMotionForce(st.peakMag, threshold);
-    const tiltX = this._getCurrentTiltX(st.peakLx);
-    this.cooldownUntil = performance.now() + 560;
+    const dirX = computePlanarFlickDirX({
+      impX: st.impX,
+      impY: st.impY,
+      gyroSum: st.gyroSum,
+      mirrorX: this.mirrorX
+    });
+
+    // 0.65 秒防回手误触冷却 + 需至少回稳一帧才再次上膛
+    this.cooldownUntil = performance.now() + 650;
+    this._armed = false;
+    this._recentSamples = [];
 
     this.onToss({
-      tiltX,
+      dirX,
       forceNorm,
       energy: 0.42 + forceNorm * 0.54
     });
@@ -3958,7 +4124,6 @@ class MotionTossController {
     const accG = e.accelerationIncludingGravity;
     if (!acc && !accG) return;
 
-    // 无论硬件是否提供纯线性加速度，只要有 accG 就持续维护平滑重力倾角
     if (accG && accG.x != null) {
       const alpha = this.hasGrav ? 0.82 : 0;
       this.grav.x = alpha * this.grav.x + (1 - alpha) * (accG.x || 0);
@@ -3983,34 +4148,107 @@ class MotionTossController {
       return;
     }
 
+    const now = performance.now();
+    const dt = this._lastSampleTime > 0
+      ? Math.max(0.008, Math.min(0.04, (now - this._lastSampleTime) / 1000))
+      : 0.016;
+    this._lastSampleTime = now;
+
+    // 陀螺仪瞬时转向分量：手机平面内向右挥顶（绕 Z 轴顺时针 alpha < 0）或向右转屏（gamma > 0）记为正值
+    const rot = e.rotationRate || null;
+    const rotAlpha = rot && Number.isFinite(rot.alpha) ? rot.alpha : 0;
+    const rotGamma = rot && Number.isFinite(rot.gamma) ? rot.gamma : 0;
+    const gyroRightRate = -rotAlpha * 0.65 + rotGamma * 0.35;
+
     this.hasEventData = true;
     const mag = Math.hypot(lx, ly, lz);
     const threshold = SENSITIVITY_THRESHOLDS[this.sensitivity] || SENSITIVITY_THRESHOLDS.medium;
-    const gauge = Math.min(1, mag / (threshold * 2.1));
-    this.onGauge(gauge);
+    this.onGauge(Math.min(1, mag / (threshold * 2.1)));
 
-    const now = performance.now();
+    const sample = { t: now, dt, lx, ly, lz, mag, gyroRightRate };
 
+    // 正在捕获本次瞬发抛动的 68ms 峰值与首半波位移方向
     if (this._peakState) {
-      if (mag > this._peakState.peakMag) {
-        this._peakState.peakMag = mag;
-        this._peakState.peakLx = lx;
+      const st = this._peakState;
+      if (mag > st.peakMag) {
+        st.peakMag = mag;
       }
-      const elapsed = now - this._peakState.startAt;
-      // 过峰回落或达到 68ms 捕获窗即刻发射
-      if (elapsed >= 68 || (elapsed >= 24 && mag < this._peakState.peakMag * 0.76)) {
+
+      const elapsed = now - st.startAt;
+      if (!st.lobeLocked) {
+        const seedMag = Math.max(0.001, Math.hypot(st.seedX, st.seedY, st.seedZ));
+        const dot = (lx * st.seedX + ly * st.seedY + lz * st.seedZ) / (seedMag * Math.max(0.001, mag));
+        // 一旦加速度反向（急停回刹阶段，dot < -0.15），立即锁死位移方向不再污染
+        if (elapsed <= 52 && dot >= -0.15) {
+          st.impX += lx * dt;
+          st.impY += ly * dt;
+          st.gyroSum += gyroRightRate * dt;
+        } else {
+          st.lobeLocked = true;
+        }
+      }
+
+      if (elapsed >= 68 || (elapsed >= 28 && st.lobeLocked && mag < st.peakMag * 0.72)) {
         this._commitPeakToss();
       }
       return;
     }
 
-    if (mag >= threshold && now >= this.cooldownUntil) {
+    // 冷却中或等待手部回稳，不触发新抛动
+    if (now < this.cooldownUntil) {
+      return;
+    }
+    if (!this._armed) {
+      if (mag < threshold * 0.56) {
+        this._armed = true;
+      }
+      return;
+    }
+
+    // 维护起手前 60ms 环形样本缓存
+    this._recentSamples.push(sample);
+    if (this._recentSamples.length > 6) {
+      this._recentSamples.shift();
+    }
+
+    if (mag >= threshold) {
+      // 回溯起手瞬间（最近 60ms 内高于静止底噪的样本），捕捉真正起手推力方向
+      const onsetFloor = Math.max(1.8, threshold * 0.22);
+      const onsetSamples = [];
+      for (let i = this._recentSamples.length - 1; i >= 0; i--) {
+        const s = this._recentSamples[i];
+        if (now - s.t > 62) break;
+        if (s.mag < onsetFloor && onsetSamples.length > 0) break;
+        onsetSamples.unshift(s);
+      }
+
+      let impX = 0;
+      let impY = 0;
+      let gyroSum = 0;
+      let seedX = 0;
+      let seedY = 0;
+      let seedZ = 0;
+      for (const s of onsetSamples) {
+        impX += s.lx * s.dt;
+        impY += s.ly * s.dt;
+        gyroSum += s.gyroRightRate * s.dt;
+        seedX += s.lx;
+        seedY += s.ly;
+        seedZ += s.lz;
+      }
+
       this._peakState = {
         startAt: now,
         peakMag: mag,
-        peakLx: lx
+        impX,
+        impY,
+        gyroSum,
+        seedX: seedX || lx,
+        seedY: seedY || ly,
+        seedZ: seedZ || lz,
+        lobeLocked: false
       };
-      // 兜底定时器：即使传感器帧率较低也能在 75ms 内准时发射
+
       this._peakTimer = setTimeout(() => this._commitPeakToss(), 75);
     }
   }
@@ -4772,6 +5010,9 @@ class OvertossApp {
       motionHud: document.getElementById('motionHud'),
       motionCloseBtn: document.getElementById('motionCloseBtn'),
       motionStopBtn: document.getElementById('motionStopBtn'),
+      motionGridMini: document.getElementById('motionGridMini'),
+      motionCellBadge: document.getElementById('motionCellBadge'),
+      motionMirrorBtn: document.getElementById('motionMirrorBtn'),
       motionMeterFill: document.getElementById('motionMeterFill'),
       motionStatusText: document.getElementById('motionStatusText'),
 
@@ -4874,28 +5115,28 @@ class OvertossApp {
     });
 
     this.motionController = new MotionTossController({
-      onToss: ({ tiltX, forceNorm }) => {
+      onToss: ({ dirX, forceNorm }) => {
         if (this.activeInputMode !== 'motion') return;
         const colorId = this._ensureHeldColor();
         const w = this.engine.width;
         const h = this.engine.height;
-        // 左右倾斜 tiltX ∈ [-1, 1] 映射到全宽 [0, 1]；轻甩落下方，重抛落上方
-        const aimX = Math.max(0, Math.min(1, 0.5 + tiltX * 0.5));
-        const { targetX, targetY, stampEnergy } = mapForceToCanvasTarget({
+        // 瞬发平面甩抛：位移方向定左中右三列（1/4/7、2/5/8、3/6/9），力度定上中下高度
+        const gridHit = mapPlanarFlickToGridTarget({
           width: w,
           height: h,
-          aimX,
+          dirX,
           forceNorm,
-          jitterX: (Math.random() - 0.5) * w * 0.05,
+          jitterX: (Math.random() - 0.5) * w * 0.045,
           jitterY: (Math.random() - 0.5) * h * 0.04
         });
+        this._flashMotionGridCell(gridHit.cell, gridHit.label);
         this.engine.launchToss({
           colorId,
-          startX: w * (0.5 + tiltX * 0.16),
+          startX: w * (0.5 + dirX * 0.14),
           startY: h * 0.95,
-          targetX,
-          targetY,
-          energy: stampEnergy,
+          targetX: gridHit.targetX,
+          targetY: gridHit.targetY,
+          energy: gridHit.stampEnergy,
           source: 'motion'
         });
         triggerHaptic(22);
@@ -4908,6 +5149,7 @@ class OvertossApp {
         if (isErr) this.showToast(msg, 3000);
       }
     });
+    this._motionCellTimer = null;
 
     // 拖拽甩抛实时状态
     this.drag = {
@@ -5201,9 +5443,20 @@ class OvertossApp {
     });
     this._bindCameraPipDrag();
 
-    // 手机体感悬浮窗控制：× = 隐藏设置框不挡画布、体感继续后台运行；底部按钮 = 彻底停止
+    // 手机瞬发体感悬浮窗控制：× = 隐藏设置框不挡画布、体感继续后台运行；底部按钮 = 彻底停止
     this.dom.motionCloseBtn.addEventListener('click', () => this._setMotionHudVisible(false, true));
     this.dom.motionStopBtn.addEventListener('click', () => this._switchMode('manual'));
+    this._syncMotionMirrorBtn();
+    if (this.dom.motionMirrorBtn) {
+      this.dom.motionMirrorBtn.addEventListener('click', () => {
+        this.motionController.setMirrorX(!this.motionController.mirrorX);
+        this._syncMotionMirrorBtn();
+        this.showToast(
+          this.motionController.mirrorX ? '已开启左右镜像修正，请再试甩验证' : '已关闭左右镜像修正',
+          1700
+        );
+      });
+    }
     this.dom.motionHud.querySelectorAll('.motion-sens-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.motionController.setSensitivity(btn.dataset.sens);
@@ -5549,6 +5802,29 @@ class OvertossApp {
     }
   }
 
+  _syncMotionMirrorBtn() {
+    if (!this.dom.motionMirrorBtn) return;
+    const on = Boolean(this.motionController.mirrorX);
+    this.dom.motionMirrorBtn.classList.toggle('is-on', on);
+    this.dom.motionMirrorBtn.setAttribute('aria-pressed', String(on));
+    this.dom.motionMirrorBtn.textContent = on ? '⇄ 左右镜像：开' : '⇄ 左右镜像：关';
+  }
+
+  _flashMotionGridCell(cell, label) {
+    if (this.dom.motionCellBadge) {
+      this.dom.motionCellBadge.textContent = label || `${cell}号格`;
+    }
+    if (!this.dom.motionGridMini) return;
+    const dots = this.dom.motionGridMini.querySelectorAll('.grid-dot');
+    dots.forEach((d) => {
+      d.classList.toggle('is-hit', Number(d.dataset.cell) === cell);
+    });
+    clearTimeout(this._motionCellTimer);
+    this._motionCellTimer = setTimeout(() => {
+      dots.forEach((d) => d.classList.remove('is-hit'));
+    }, 1300);
+  }
+
   _setMotionHudVisible(visible, showHint = false) {
     this.motionHudVisible = Boolean(visible);
     this.dom.motionHud.classList.toggle('is-hidden', !this.motionHudVisible);
@@ -5584,8 +5860,8 @@ class OvertossApp {
         this.dom.gestureSub.textContent = '可把小窗拖到屏幕任意角落，此时触屏甩抛已自动暂停';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
-        this.dom.gestureTitle.textContent = '体感甩抛已启用 · 握稳手机向上轻甩';
-        this.dom.gestureSub.textContent = '点设置框右上角 × 可藏起不挡画布，此时触屏甩抛已自动暂停';
+        this.dom.gestureTitle.textContent = '瞬发体感已启用 · 往 ↖左上 / ↑中 / ↗右上 一甩即发';
+        this.dom.gestureSub.textContent = '力度定上中下、位移方向定左中右（1~9 格），点 × 可藏框';
       } else {
         this.dom.gestureIcon.textContent = '↑';
         this.dom.gestureTitle.textContent = '向上滑动甩出剑玉 · 或轻点画布落印';

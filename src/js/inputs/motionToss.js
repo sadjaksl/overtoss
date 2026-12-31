@@ -1,35 +1,46 @@
 /**
- * 叠抛 OVERTOSS — 手机专属「体感甩抛」加速度 + 倾角传感模块
- * 升级特性：
- * 1) 65ms 峰值捕获窗口：等待甩腕真实峰值后再发射，精准区分轻甩（落下方）、中甩（落中部）、重抛（落上方）
- * 2) DeviceOrientation.gamma 标准左右倾角 + 平滑重力回退：手机左倾落左、居中落中、右倾落右，全画幅自由瞄准
- * 3) 兼容 iOS 13+ 同步权限申请与异步会话竞态保护
+ * 叠抛 OVERTOSS — 瞬发平面甩抛体感引擎（位移方向定左中右 + 力度定上中下，1~9 九宫格）
+ * 核心物理算法：
+ * 1) 起手前 60ms 环形缓存 + 首半波加速度积分：在遇到“急停回刹”反向加速度前即刻锁定真实位移方向
+ * 2) 融合陀螺仪瞬时转向角速度（rotationRate）：平移推甩与顺手甩腕双兼容
+ * 3) 68ms 峰值力度窗口：精准区分轻甩（7/8/9）、中甩（4/5/6）、大力（1/2/3）
+ * 4) 650ms 回手静默冷却 + 回稳重武装：防止收手拉回原位时二次误抛
  */
 
 export const SENSITIVITY_THRESHOLDS = {
-  low: 14.5,
-  medium: 10.2,
-  high: 6.8
+  low: 14.0,
+  medium: 9.8,
+  high: 6.6
 };
 
+const MIRROR_STORAGE_KEY = 'overtoss_motion_mirror_x_v1';
+
 /**
- * 将甩动峰值加速度映射到 [0, 1] 力度区间（0 = 轻甩落画布下方，0.5 = 中等落中部，1 = 大力直达顶部）
+ * 将甩动峰值加速度映射到 [0, 1] 力度区间（0 = 轻甩落底行 7/8/9，0.5 = 中等落 4/5/6，1 = 大力冲 1/2/3）
  */
 export function normalizeMotionForce(peakMag, threshold = SENSITIVITY_THRESHOLDS.medium) {
   if (!Number.isFinite(peakMag) || !Number.isFinite(threshold) || threshold <= 0) {
     return 0.5;
   }
-  const raw = (peakMag - threshold * 0.94) / (threshold * 1.45);
+  const raw = (peakMag - threshold * 0.92) / (threshold * 1.48);
   const clamped = Math.max(0, Math.min(1, raw));
   return Math.pow(clamped, 0.88);
 }
 
 /**
- * 将手机左右倾角（gamma 度数，左负右正）归一化到 [-1, 1]
+ * 根据首半波起手位移冲量 (impX, impY) 与陀螺仪水平转向分量，计算归一化水平方向 dirX ∈ [-1, 1]
  */
-export function normalizeTiltGamma(gammaDeg, maxTiltDeg = 32) {
-  if (!Number.isFinite(gammaDeg)) return 0;
-  return Math.max(-1, Math.min(1, gammaDeg / maxTiltDeg));
+export function computePlanarFlickDirX({ impX = 0, impY = 0, gyroSum = 0, mirrorX = false }) {
+  const planarNorm = Math.max(0.06, Math.hypot(impX, impY));
+  const linearDirX = Math.max(-1, Math.min(1, impX / (planarNorm * 0.86)));
+
+  const hasGyro = Math.abs(gyroSum) > 0.7;
+  const gyroDirX = Math.max(-1, Math.min(1, gyroSum / 14));
+  const blended = hasGyro
+    ? Math.max(-1, Math.min(1, linearDirX * 0.72 + gyroDirX * 0.28))
+    : linearDirX;
+
+  return mirrorX ? -blended : blended;
 }
 
 export class MotionTossController {
@@ -40,22 +51,45 @@ export class MotionTossController {
 
     this.active = false;
     this.sensitivity = 'medium';
+    this.mirrorX = this._loadMirrorSetting();
     this.cooldownUntil = 0;
+    this._armed = true;
     this.grav = { x: 0, y: 0, z: 0 };
     this.hasGrav = false;
-    this.smoothGamma = null;
     this.hasEventData = false;
     this._sessionToken = 0;
     this._noDataTimer = null;
+    this._recentSamples = [];
+    this._lastSampleTime = 0;
     this._peakState = null;
     this._peakTimer = null;
-    this._isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/i.test(navigator.userAgent);
     this._boundHandler = this._handleMotion.bind(this);
-    this._boundOrientationHandler = this._handleOrientation.bind(this);
   }
 
   static isSupported() {
     return typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
+  }
+
+  _loadMirrorSetting() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        return localStorage.getItem(MIRROR_STORAGE_KEY) === '1';
+      }
+    } catch {
+      // 忽略
+    }
+    return false;
+  }
+
+  setMirrorX(flag) {
+    this.mirrorX = Boolean(flag);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(MIRROR_STORAGE_KEY, this.mirrorX ? '1' : '0');
+      }
+    } catch {
+      // 忽略
+    }
   }
 
   setSensitivity(level) {
@@ -80,20 +114,10 @@ export class MotionTossController {
     this.stop();
     const token = ++this._sessionToken;
 
-    // iOS 13+ 同步在用户手势内申请运动与方向权限
-    const reqs = [];
     if (typeof DeviceMotionEvent.requestPermission === 'function') {
-      reqs.push(DeviceMotionEvent.requestPermission().then((r) => ({ type: 'motion', state: r })));
-    }
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      reqs.push(DeviceOrientationEvent.requestPermission().then((r) => ({ type: 'orientation', state: r })).catch(() => ({ type: 'orientation', state: 'denied' })));
-    }
-
-    if (reqs.length > 0) {
-      const results = await Promise.all(reqs);
+      const perm = await DeviceMotionEvent.requestPermission();
       if (token !== this._sessionToken) return;
-      const motionRes = results.find((r) => r.type === 'motion');
-      if (motionRes && motionRes.state !== 'granted') {
+      if (perm !== 'granted') {
         const msg = '未授权运动与方向传感器，请允许后重试';
         this.onStatus(msg, true);
         throw new Error(msg);
@@ -105,14 +129,15 @@ export class MotionTossController {
     this.active = true;
     this.hasEventData = false;
     this.hasGrav = false;
-    this.smoothGamma = null;
+    this._armed = true;
+    this._recentSamples = [];
+    this._lastSampleTime = 0;
     window.addEventListener('devicemotion', this._boundHandler, { passive: true });
-    window.addEventListener('deviceorientation', this._boundOrientationHandler, { passive: true });
-    this.onStatus('体感就绪：轻甩落下方 · 用力落上方 · 左右倾斜控方向（点 × 可藏框）');
+    this.onStatus('端平手机往 ↖左上 / ↑中 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）');
 
     this._noDataTimer = setTimeout(() => {
       if (this.active && token === this._sessionToken && !this.hasEventData) {
-        this.onStatus('当前电脑端无加速度计，请用手机打开 HTTPS 链接体验甩抛', false);
+        this.onStatus('当前电脑端无加速度计，请用手机打开 HTTPS 链接体验瞬发甩抛', false);
       }
     }, 1800);
   }
@@ -121,13 +146,13 @@ export class MotionTossController {
     this._sessionToken += 1;
     this.active = false;
     this._clearPeakCapture();
+    this._recentSamples = [];
     if (this._noDataTimer) {
       clearTimeout(this._noDataTimer);
       this._noDataTimer = null;
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('devicemotion', this._boundHandler);
-      window.removeEventListener('deviceorientation', this._boundOrientationHandler);
     }
     this.onGauge(0);
   }
@@ -138,32 +163,6 @@ export class MotionTossController {
       clearTimeout(this._peakTimer);
       this._peakTimer = null;
     }
-  }
-
-  _handleOrientation(e) {
-    if (!this.active) return;
-    if (typeof e.gamma === 'number' && Number.isFinite(e.gamma)) {
-      // 平滑滤波防止倾斜读数微颤
-      this.smoothGamma = this.smoothGamma == null
-        ? e.gamma
-        : this.smoothGamma * 0.72 + e.gamma * 0.28;
-    }
-  }
-
-  _getCurrentTiltX(peakLx = 0) {
-    let baseTilt = 0;
-    if (this.smoothGamma != null) {
-      baseTilt = normalizeTiltGamma(this.smoothGamma, 30);
-    } else if (this.hasGrav) {
-      // 兼容无 deviceorientation 时的重力横向分量回退（区分 iOS 与 Android 符号约定）
-      const signedX = this._isIOS ? this.grav.x : -this.grav.x;
-      baseTilt = Math.max(-1, Math.min(1, signedX / 5.2));
-    }
-
-    // 轻微融合甩腕瞬间横向速度，让向左右挥甩也有自然偏转手感
-    const signedLx = this._isIOS ? peakLx : -peakLx;
-    const flickNudge = Math.max(-0.28, Math.min(0.28, signedLx / 26));
-    return Math.max(-1, Math.min(1, baseTilt + flickNudge));
   }
 
   _commitPeakToss() {
@@ -179,11 +178,20 @@ export class MotionTossController {
 
     const threshold = SENSITIVITY_THRESHOLDS[this.sensitivity] || SENSITIVITY_THRESHOLDS.medium;
     const forceNorm = normalizeMotionForce(st.peakMag, threshold);
-    const tiltX = this._getCurrentTiltX(st.peakLx);
-    this.cooldownUntil = performance.now() + 560;
+    const dirX = computePlanarFlickDirX({
+      impX: st.impX,
+      impY: st.impY,
+      gyroSum: st.gyroSum,
+      mirrorX: this.mirrorX
+    });
+
+    // 0.65 秒防回手误触冷却 + 需至少回稳一帧才再次上膛
+    this.cooldownUntil = performance.now() + 650;
+    this._armed = false;
+    this._recentSamples = [];
 
     this.onToss({
-      tiltX,
+      dirX,
       forceNorm,
       energy: 0.42 + forceNorm * 0.54
     });
@@ -195,7 +203,6 @@ export class MotionTossController {
     const accG = e.accelerationIncludingGravity;
     if (!acc && !accG) return;
 
-    // 无论硬件是否提供纯线性加速度，只要有 accG 就持续维护平滑重力倾角
     if (accG && accG.x != null) {
       const alpha = this.hasGrav ? 0.82 : 0;
       this.grav.x = alpha * this.grav.x + (1 - alpha) * (accG.x || 0);
@@ -220,34 +227,107 @@ export class MotionTossController {
       return;
     }
 
+    const now = performance.now();
+    const dt = this._lastSampleTime > 0
+      ? Math.max(0.008, Math.min(0.04, (now - this._lastSampleTime) / 1000))
+      : 0.016;
+    this._lastSampleTime = now;
+
+    // 陀螺仪瞬时转向分量：手机平面内向右挥顶（绕 Z 轴顺时针 alpha < 0）或向右转屏（gamma > 0）记为正值
+    const rot = e.rotationRate || null;
+    const rotAlpha = rot && Number.isFinite(rot.alpha) ? rot.alpha : 0;
+    const rotGamma = rot && Number.isFinite(rot.gamma) ? rot.gamma : 0;
+    const gyroRightRate = -rotAlpha * 0.65 + rotGamma * 0.35;
+
     this.hasEventData = true;
     const mag = Math.hypot(lx, ly, lz);
     const threshold = SENSITIVITY_THRESHOLDS[this.sensitivity] || SENSITIVITY_THRESHOLDS.medium;
-    const gauge = Math.min(1, mag / (threshold * 2.1));
-    this.onGauge(gauge);
+    this.onGauge(Math.min(1, mag / (threshold * 2.1)));
 
-    const now = performance.now();
+    const sample = { t: now, dt, lx, ly, lz, mag, gyroRightRate };
 
+    // 正在捕获本次瞬发抛动的 68ms 峰值与首半波位移方向
     if (this._peakState) {
-      if (mag > this._peakState.peakMag) {
-        this._peakState.peakMag = mag;
-        this._peakState.peakLx = lx;
+      const st = this._peakState;
+      if (mag > st.peakMag) {
+        st.peakMag = mag;
       }
-      const elapsed = now - this._peakState.startAt;
-      // 过峰回落或达到 68ms 捕获窗即刻发射
-      if (elapsed >= 68 || (elapsed >= 24 && mag < this._peakState.peakMag * 0.76)) {
+
+      const elapsed = now - st.startAt;
+      if (!st.lobeLocked) {
+        const seedMag = Math.max(0.001, Math.hypot(st.seedX, st.seedY, st.seedZ));
+        const dot = (lx * st.seedX + ly * st.seedY + lz * st.seedZ) / (seedMag * Math.max(0.001, mag));
+        // 一旦加速度反向（急停回刹阶段，dot < -0.15），立即锁死位移方向不再污染
+        if (elapsed <= 52 && dot >= -0.15) {
+          st.impX += lx * dt;
+          st.impY += ly * dt;
+          st.gyroSum += gyroRightRate * dt;
+        } else {
+          st.lobeLocked = true;
+        }
+      }
+
+      if (elapsed >= 68 || (elapsed >= 28 && st.lobeLocked && mag < st.peakMag * 0.72)) {
         this._commitPeakToss();
       }
       return;
     }
 
-    if (mag >= threshold && now >= this.cooldownUntil) {
+    // 冷却中或等待手部回稳，不触发新抛动
+    if (now < this.cooldownUntil) {
+      return;
+    }
+    if (!this._armed) {
+      if (mag < threshold * 0.56) {
+        this._armed = true;
+      }
+      return;
+    }
+
+    // 维护起手前 60ms 环形样本缓存
+    this._recentSamples.push(sample);
+    if (this._recentSamples.length > 6) {
+      this._recentSamples.shift();
+    }
+
+    if (mag >= threshold) {
+      // 回溯起手瞬间（最近 60ms 内高于静止底噪的样本），捕捉真正起手推力方向
+      const onsetFloor = Math.max(1.8, threshold * 0.22);
+      const onsetSamples = [];
+      for (let i = this._recentSamples.length - 1; i >= 0; i--) {
+        const s = this._recentSamples[i];
+        if (now - s.t > 62) break;
+        if (s.mag < onsetFloor && onsetSamples.length > 0) break;
+        onsetSamples.unshift(s);
+      }
+
+      let impX = 0;
+      let impY = 0;
+      let gyroSum = 0;
+      let seedX = 0;
+      let seedY = 0;
+      let seedZ = 0;
+      for (const s of onsetSamples) {
+        impX += s.lx * s.dt;
+        impY += s.ly * s.dt;
+        gyroSum += s.gyroRightRate * s.dt;
+        seedX += s.lx;
+        seedY += s.ly;
+        seedZ += s.lz;
+      }
+
       this._peakState = {
         startAt: now,
         peakMag: mag,
-        peakLx: lx
+        impX,
+        impY,
+        gyroSum,
+        seedX: seedX || lx,
+        seedY: seedY || ly,
+        seedZ: seedZ || lz,
+        lobeLocked: false
       };
-      // 兜底定时器：即使传感器帧率较低也能在 75ms 内准时发射
+
       this._peakTimer = setTimeout(() => this._commitPeakToss(), 75);
     }
   }

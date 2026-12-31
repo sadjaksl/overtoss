@@ -123,21 +123,38 @@
           <!-- 底部轻吐司提示（模式反馈/权限提示） -->
           <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
 
-          <!-- 手机体感甩抛悬浮条（点 × 隐藏设置框、画布零遮挡继续甩抛） -->
+          <!-- 手机瞬发体感甩抛悬浮条（含 1~9 九宫格亮灯校验 + 左右镜像；点 × 藏框不挡画布） -->
           <aside id="motionHud" class="floating-hud motion-hud is-hidden" aria-label="体感甩抛控制台">
             <div class="hud-header">
-              <span class="hud-title">📱 体感甩抛设置</span>
+              <span class="hud-title">📱 瞬发体感甩抛</span>
               <button id="motionCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏设置框，画布零遮挡继续体感" aria-label="隐藏设置框">×</button>
             </div>
-            <div class="motion-meter-track">
-              <div id="motionMeterFill" class="motion-meter-fill"></div>
+            <div class="motion-feedback-row">
+              <div id="motionGridMini" class="motion-grid-mini" aria-label="1到9号九宫格落点指示">
+                <span class="grid-dot" data-cell="1">1</span>
+                <span class="grid-dot" data-cell="2">2</span>
+                <span class="grid-dot" data-cell="3">3</span>
+                <span class="grid-dot" data-cell="4">4</span>
+                <span class="grid-dot" data-cell="5">5</span>
+                <span class="grid-dot" data-cell="6">6</span>
+                <span class="grid-dot" data-cell="7">7</span>
+                <span class="grid-dot" data-cell="8">8</span>
+                <span class="grid-dot" data-cell="9">9</span>
+              </div>
+              <div class="motion-feedback-meta">
+                <div id="motionCellBadge" class="motion-cell-badge">等待瞬发甩动</div>
+                <div class="motion-meter-track">
+                  <div id="motionMeterFill" class="motion-meter-fill"></div>
+                </div>
+                <button id="motionMirrorBtn" class="hud-mini-btn motion-mirror-btn" type="button" aria-pressed="false">⇄ 左右镜像：关</button>
+              </div>
             </div>
             <div class="hud-mode-row">
               <button class="hud-seg-btn motion-sens-btn" data-sens="low" type="button">轻敏</button>
               <button class="hud-seg-btn motion-sens-btn is-active" data-sens="medium" type="button">标准</button>
               <button class="hud-seg-btn motion-sens-btn" data-sens="high" type="button">灵敏</button>
             </div>
-            <p id="motionStatusText" class="hud-note">选好灵敏度后点右上角 × 关掉此框，画布不遮挡照样可甩抛</p>
+            <p id="motionStatusText" class="hud-note">端平手机往 ↖左上 / ↑中 / ↗右上 瞬发甩出；轻落底、重冲顶（点 × 藏框）</p>
             <button id="motionStopBtn" class="hud-stop-btn" type="button">停止体感 · 切回触屏</button>
           </aside>
         </div>

@@ -3,7 +3,7 @@
  */
 
 import { KENDAMA_MAP, KENDAMAS } from './palette.js';
-import { OvertossEngine, mapForceToCanvasTarget } from './engine.js';
+import { OvertossEngine, mapForceToCanvasTarget, mapPlanarFlickToGridTarget } from './engine.js';
 import { RisographRenderer } from './renderer.js';
 import { SoundEngine } from './audio.js';
 import { CameraTracker } from './inputs/cameraTracker.js';
@@ -94,6 +94,9 @@ class OvertossApp {
       motionHud: document.getElementById('motionHud'),
       motionCloseBtn: document.getElementById('motionCloseBtn'),
       motionStopBtn: document.getElementById('motionStopBtn'),
+      motionGridMini: document.getElementById('motionGridMini'),
+      motionCellBadge: document.getElementById('motionCellBadge'),
+      motionMirrorBtn: document.getElementById('motionMirrorBtn'),
       motionMeterFill: document.getElementById('motionMeterFill'),
       motionStatusText: document.getElementById('motionStatusText'),
 
@@ -196,28 +199,28 @@ class OvertossApp {
     });
 
     this.motionController = new MotionTossController({
-      onToss: ({ tiltX, forceNorm }) => {
+      onToss: ({ dirX, forceNorm }) => {
         if (this.activeInputMode !== 'motion') return;
         const colorId = this._ensureHeldColor();
         const w = this.engine.width;
         const h = this.engine.height;
-        // 左右倾斜 tiltX ∈ [-1, 1] 映射到全宽 [0, 1]；轻甩落下方，重抛落上方
-        const aimX = Math.max(0, Math.min(1, 0.5 + tiltX * 0.5));
-        const { targetX, targetY, stampEnergy } = mapForceToCanvasTarget({
+        // 瞬发平面甩抛：位移方向定左中右三列（1/4/7、2/5/8、3/6/9），力度定上中下高度
+        const gridHit = mapPlanarFlickToGridTarget({
           width: w,
           height: h,
-          aimX,
+          dirX,
           forceNorm,
-          jitterX: (Math.random() - 0.5) * w * 0.05,
+          jitterX: (Math.random() - 0.5) * w * 0.045,
           jitterY: (Math.random() - 0.5) * h * 0.04
         });
+        this._flashMotionGridCell(gridHit.cell, gridHit.label);
         this.engine.launchToss({
           colorId,
-          startX: w * (0.5 + tiltX * 0.16),
+          startX: w * (0.5 + dirX * 0.14),
           startY: h * 0.95,
-          targetX,
-          targetY,
-          energy: stampEnergy,
+          targetX: gridHit.targetX,
+          targetY: gridHit.targetY,
+          energy: gridHit.stampEnergy,
           source: 'motion'
         });
         triggerHaptic(22);
@@ -230,6 +233,7 @@ class OvertossApp {
         if (isErr) this.showToast(msg, 3000);
       }
     });
+    this._motionCellTimer = null;
 
     // 拖拽甩抛实时状态
     this.drag = {
@@ -523,9 +527,20 @@ class OvertossApp {
     });
     this._bindCameraPipDrag();
 
-    // 手机体感悬浮窗控制：× = 隐藏设置框不挡画布、体感继续后台运行；底部按钮 = 彻底停止
+    // 手机瞬发体感悬浮窗控制：× = 隐藏设置框不挡画布、体感继续后台运行；底部按钮 = 彻底停止
     this.dom.motionCloseBtn.addEventListener('click', () => this._setMotionHudVisible(false, true));
     this.dom.motionStopBtn.addEventListener('click', () => this._switchMode('manual'));
+    this._syncMotionMirrorBtn();
+    if (this.dom.motionMirrorBtn) {
+      this.dom.motionMirrorBtn.addEventListener('click', () => {
+        this.motionController.setMirrorX(!this.motionController.mirrorX);
+        this._syncMotionMirrorBtn();
+        this.showToast(
+          this.motionController.mirrorX ? '已开启左右镜像修正，请再试甩验证' : '已关闭左右镜像修正',
+          1700
+        );
+      });
+    }
     this.dom.motionHud.querySelectorAll('.motion-sens-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.motionController.setSensitivity(btn.dataset.sens);
@@ -871,6 +886,29 @@ class OvertossApp {
     }
   }
 
+  _syncMotionMirrorBtn() {
+    if (!this.dom.motionMirrorBtn) return;
+    const on = Boolean(this.motionController.mirrorX);
+    this.dom.motionMirrorBtn.classList.toggle('is-on', on);
+    this.dom.motionMirrorBtn.setAttribute('aria-pressed', String(on));
+    this.dom.motionMirrorBtn.textContent = on ? '⇄ 左右镜像：开' : '⇄ 左右镜像：关';
+  }
+
+  _flashMotionGridCell(cell, label) {
+    if (this.dom.motionCellBadge) {
+      this.dom.motionCellBadge.textContent = label || `${cell}号格`;
+    }
+    if (!this.dom.motionGridMini) return;
+    const dots = this.dom.motionGridMini.querySelectorAll('.grid-dot');
+    dots.forEach((d) => {
+      d.classList.toggle('is-hit', Number(d.dataset.cell) === cell);
+    });
+    clearTimeout(this._motionCellTimer);
+    this._motionCellTimer = setTimeout(() => {
+      dots.forEach((d) => d.classList.remove('is-hit'));
+    }, 1300);
+  }
+
   _setMotionHudVisible(visible, showHint = false) {
     this.motionHudVisible = Boolean(visible);
     this.dom.motionHud.classList.toggle('is-hidden', !this.motionHudVisible);
@@ -906,8 +944,8 @@ class OvertossApp {
         this.dom.gestureSub.textContent = '可把小窗拖到屏幕任意角落，此时触屏甩抛已自动暂停';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
-        this.dom.gestureTitle.textContent = '体感甩抛已启用 · 握稳手机向上轻甩';
-        this.dom.gestureSub.textContent = '点设置框右上角 × 可藏起不挡画布，此时触屏甩抛已自动暂停';
+        this.dom.gestureTitle.textContent = '瞬发体感已启用 · 往 ↖左上 / ↑中 / ↗右上 一甩即发';
+        this.dom.gestureSub.textContent = '力度定上中下、位移方向定左中右（1~9 格），点 × 可藏框';
       } else {
         this.dom.gestureIcon.textContent = '↑';
         this.dom.gestureTitle.textContent = '向上滑动甩出剑玉 · 或轻点画布落印';
