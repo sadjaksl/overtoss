@@ -59,7 +59,7 @@ export class MotionTossController {
     this.active = true;
     this.hasEventData = false;
     window.addEventListener('devicemotion', this._boundHandler, { passive: true });
-    this.onStatus('体感已就绪：手握手机向上轻甩，像抛起一颗剑玉');
+    this.onStatus('体感已就绪：点右上角 × 关掉此框不挡画布，握稳手机向上甩动即可抛印');
 
     // 若 1.8 秒后依然没有任何传感器数据（如台式机浏览器），给出温和提示
     setTimeout(() => {

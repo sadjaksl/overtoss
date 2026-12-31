@@ -1,12 +1,13 @@
 /**
- * 叠抛 OVERTOSS — 摄像头实时追球引擎
- * 支持：
- * 1) 选色追实球（HSV 色彩聚类，支持点按画面取色或自动匹配当前剑玉）
- * 2) 动态抛物追踪（帧差法，无需实体彩色剑玉，挥手/抛小物即可玩）
- * 3) 手机端前后摄一键切换（user / environment）
+ * 叠抛 OVERTOSS — 直观可视化摄像头追球引擎（双栖稳定版）
+ * 1) 追动态（默认）：零门槛，对着镜头抬手或抛任意小物冲过「虚线起抛线」即刻发射！内置手持防抖过滤
+ * 2) 追球色：点按画面中的实体剑玉球即可锁定球色，同样支持过线发射与快抛脉冲双触发
+ * 3) 叠加高清 HUD：实时追踪光标、轨迹拖尾、起抛虚线区与触发闪光反馈，支持隐藏预览窗后继续后台追踪
  */
 
 import { KENDAMA_MAP } from '../palette.js';
+
+export const LAUNCH_LINE_Y = 0.43; // 画面上方 43% 处为直观起抛线
 
 function rgbToHsv(r, g, b) {
   const rn = r / 255;
@@ -31,13 +32,45 @@ function hueDiff(h1, h2) {
   return Math.min(diff, 360 - diff);
 }
 
+/**
+ * 纯函数触发判定器（抽离以便 Node 单元测试验证过线触发与快抛脉冲）
+ */
+export function evaluateCameraTrigger({
+  prevY,
+  currY,
+  vy,
+  wasBelowLine,
+  belowAgeMs,
+  risingFrames,
+  peakVy,
+  cooldownPassed
+}) {
+  if (!cooldownPassed) return { fired: false, energy: 0, reason: null };
+
+  // 方式 A：直观过线触发（物体或手从起抛线下方跨入上方触发区）
+  const crossedUp = wasBelowLine && belowAgeMs <= 850 && prevY > LAUNCH_LINE_Y - 0.02 && currY <= LAUNCH_LINE_Y;
+  if (crossedUp && vy < -0.14) {
+    const energy = Math.min(1, Math.max(0.45, Math.abs(vy) / 1.45));
+    return { fired: true, energy, reason: 'cross-line' };
+  }
+
+  // 方式 B：快速上抛脉冲（即便起始位置已在画面偏上方，快速向上抛也能触发）
+  if (risingFrames >= 2 && peakVy < -0.58 && vy > peakVy * 0.45) {
+    const energy = Math.min(1, Math.max(0.42, Math.abs(peakVy) / 1.85));
+    return { fired: true, energy, reason: 'fast-impulse' };
+  }
+
+  return { fired: false, energy: 0, reason: null };
+}
+
 export class CameraTracker {
-  constructor({ videoEl, overlayCanvas, onToss, onStatus }) {
+  constructor({ videoEl, overlayCanvas, onToss, onStatus, onActivity }) {
     this.videoEl = videoEl;
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
     this.onToss = onToss || (() => {});
     this.onStatus = onStatus || (() => {});
+    this.onActivity = onActivity || (() => {});
 
     this.procW = 120;
     this.procH = 90;
@@ -62,7 +95,13 @@ export class CameraTracker {
     this.risingVx = 0;
     this.risingFrames = 0;
     this.cooldownUntil = 0;
+    this.lastBelowTime = 0;
+    this.wasBelowLine = false;
     this.lastDetectedPos = null;
+    this.trail = [];
+    this.flashUntil = 0;
+    this.tapRipple = null;
+    this.shakeNoticeUntil = 0;
   }
 
   setMode(mode) {
@@ -71,7 +110,13 @@ export class CameraTracker {
     this.smoothX = null;
     this.smoothY = null;
     this.risingFrames = 0;
-    this.onStatus(this.mode === 'color' ? '追色模式：点预览画面可取球色' : '动态模式：向上挥手或抛球即可触发');
+    this.wasBelowLine = false;
+    this.trail = [];
+    this.onStatus(
+      this.mode === 'color'
+        ? '追球色：点一下画面里的实体球取色，再向上抛过虚线'
+        : '追动态：抬手或抛小物冲过上方虚线即发射'
+    );
   }
 
   syncKendamaColor(colorId) {
@@ -82,7 +127,7 @@ export class CameraTracker {
   }
 
   /**
-   * 点按摄像头画面取样目标球色（自动处理前置镜像）
+   * 点按摄像头画面取样目标球色（自动处理前置镜像 + 显示取色光圈反馈）
    */
   sampleColorAt(normX, normY) {
     if (!this.active || !this.videoEl || this.videoEl.readyState < 2) return null;
@@ -96,11 +141,13 @@ export class CameraTracker {
     let gSum = 0;
     let bSum = 0;
     let count = 0;
+    const startX = Math.max(0, px - radius);
+    const startY = Math.max(0, py - radius);
     const data = this.procCtx.getImageData(
-      Math.max(0, px - radius),
-      Math.max(0, py - radius),
-      Math.min(this.procW - Math.max(0, px - radius), radius * 2 + 1),
-      Math.min(this.procH - Math.max(0, py - radius), radius * 2 + 1)
+      startX,
+      startY,
+      Math.min(this.procW - startX, radius * 2 + 1),
+      Math.min(this.procH - startY, radius * 2 + 1)
     ).data;
 
     for (let i = 0; i < data.length; i += 4) {
@@ -117,13 +164,14 @@ export class CameraTracker {
     this.targetHsv = rgbToHsv(r, g, b);
     this.targetHex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
     this.mode = 'color';
-    this.onStatus(`已锁定球色（色相 ${Math.round(this.targetHsv.h)}°），向上抛起试试`);
+    this.tapRipple = { nx: normX, ny: normY, hex: this.targetHex, until: performance.now() + 750 };
+    this.onStatus('已锁定球色！把球从虚线下方往上抛即可发射');
     return this.targetHex;
   }
 
   async start(facingMode = this.facingMode) {
     if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-      const msg = '摄像头需要 HTTPS 安全链接（请通过在线 HTTPS 网址或 localhost 打开）';
+      const msg = '摄像头需要 HTTPS 安全链接（请通过在线 HTTPS 网址打开）';
       this.onStatus(msg, true);
       throw new Error(msg);
     }
@@ -145,8 +193,7 @@ export class CameraTracker {
           height: { ideal: 360 }
         }
       });
-    } catch (err) {
-      // 若指定前后摄失败，退回默认摄像头重试一次
+    } catch {
       try {
         this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
       } catch (fallbackErr) {
@@ -167,8 +214,14 @@ export class CameraTracker {
     this.prevGray = null;
     this.smoothX = null;
     this.smoothY = null;
+    this.trail = [];
+    this.wasBelowLine = false;
     this.lastFrameTime = performance.now();
-    this.onStatus(this.mode === 'color' ? '追色中：把实体剑玉举入画面向上抛' : '动态追踪中：向上抛球或挥手触发叠印');
+    this.onStatus(
+      this.mode === 'color'
+        ? '追球色：点画面里的球取色，再向上抛过虚线'
+        : '追动态就绪：对着镜头向上挥手或抛球冲过虚线'
+    );
 
     this._loop();
   }
@@ -198,6 +251,8 @@ export class CameraTracker {
     }
     this.prevGray = null;
     this.lastDetectedPos = null;
+    this.trail = [];
+    this.onActivity(0);
   }
 
   _loop() {
@@ -218,6 +273,19 @@ export class CameraTracker {
 
     const mirror = this.facingMode === 'user';
 
+    if (detected && detected.cameraShake) {
+      // 整屏抖动（手机本身晃动）：忽略触发避免误判或质心拉偏
+      this.risingFrames = 0;
+      this.risingPeakVy = 0;
+      if (now > this.shakeNoticeUntil) {
+        this.shakeNoticeUntil = now + 1500;
+        this.onStatus('画面微晃，稳住手机再抬手/抛球过线会更准');
+      }
+      this.onActivity(0.12);
+      this._drawOverlay(mirror, now);
+      return;
+    }
+
     if (detected) {
       const nx = mirror ? 1 - detected.nx : detected.nx;
       const ny = detected.ny;
@@ -228,21 +296,46 @@ export class CameraTracker {
       } else {
         const prevX = this.smoothX;
         const prevY = this.smoothY;
-        const alpha = 0.45;
+        const alpha = 0.52;
         this.smoothX += (nx - this.smoothX) * alpha;
         this.smoothY += (ny - this.smoothY) * alpha;
 
         const vx = (this.smoothX - prevX) / dt;
-        const vy = (this.smoothY - prevY) / dt; // 向上为负值
+        const vy = (this.smoothY - prevY) / dt; // 向上为负
 
-        // 识别明显向上抛起的连续加速与顶点释放
-        if (vy < -0.52) {
+        if (this.smoothY > LAUNCH_LINE_Y + 0.03) {
+          this.wasBelowLine = true;
+          this.lastBelowTime = now;
+        }
+
+        if (vy < -0.35) {
           this.risingFrames += 1;
           this.risingPeakVy = Math.min(this.risingPeakVy, vy);
-          this.risingVx = this.risingVx * 0.6 + vx * 0.4;
-        } else if (this.risingFrames >= 2 && now >= this.cooldownUntil) {
-          const strength = Math.min(1, Math.max(0.32, Math.abs(this.risingPeakVy) / 2.2));
+          this.risingVx = this.risingVx * 0.55 + vx * 0.45;
+        } else if (vy > 0.25) {
+          this.risingFrames = 0;
+          this.risingPeakVy = 0;
+        }
+
+        // 实时高度/速度进度反馈
+        const proximity = Math.max(0, Math.min(1, (0.85 - this.smoothY) / 0.55));
+        this.onActivity(Math.max(proximity * 0.85, Math.min(1, Math.abs(Math.min(0, vy)) / 1.4)));
+
+        const result = evaluateCameraTrigger({
+          prevY,
+          currY: this.smoothY,
+          vy,
+          wasBelowLine: this.wasBelowLine,
+          belowAgeMs: now - this.lastBelowTime,
+          risingFrames: this.risingFrames,
+          peakVy: this.risingPeakVy,
+          cooldownPassed: now >= this.cooldownUntil
+        });
+
+        if (result.fired) {
           this.cooldownUntil = now + 560;
+          this.flashUntil = now + 380;
+          this.wasBelowLine = false;
           this.risingFrames = 0;
           const fireVx = this.risingVx;
           this.risingPeakVy = 0;
@@ -252,30 +345,33 @@ export class CameraTracker {
             normX: this.smoothX,
             normY: this.smoothY,
             vx: fireVx,
-            vy: -Math.abs(strength),
-            energy: strength
+            vy: -result.energy,
+            energy: result.energy
           });
-        } else if (vy > 0.15) {
-          this.risingFrames = 0;
-          this.risingPeakVy = 0;
         }
       }
 
       this.lastDetectedPos = { nx: this.smoothX, ny: this.smoothY, weight: detected.weight };
+      this.trail.push({ nx: this.smoothX, ny: this.smoothY, t: now });
+      if (this.trail.length > 10) this.trail.shift();
     } else {
       this.risingFrames = 0;
       this.risingPeakVy = 0;
       this.lastDetectedPos = null;
+      this.onActivity(0);
+      if (this.trail.length > 0 && now - this.trail[this.trail.length - 1].t > 260) {
+        this.trail = [];
+      }
     }
 
-    this._drawOverlay(mirror);
+    this._drawOverlay(mirror, now);
   }
 
   _detectColorCentroid(data) {
     const { h: th, s: ts, v: tv } = this.targetHsv;
-    const hTol = 26;
-    const minSat = Math.max(0.18, ts * 0.45);
-    const minVal = Math.max(0.22, tv * 0.4);
+    const hTol = 28;
+    const minSat = Math.max(0.16, ts * 0.42);
+    const minVal = Math.max(0.20, tv * 0.38);
 
     let sumX = 0;
     let sumY = 0;
@@ -293,11 +389,11 @@ export class CameraTracker {
       }
     }
 
-    if (count < 10) return null;
+    if (count < 8) return null;
     return {
       nx: (sumX / count) / this.procW,
       ny: (sumY / count) / this.procH,
-      weight: Math.min(1, count / 120)
+      weight: Math.min(1, count / 110)
     };
   }
 
@@ -317,30 +413,41 @@ export class CameraTracker {
     let sumX = 0;
     let sumY = 0;
     let sumW = 0;
+    let changedPixels = 0;
+    let sampledPixels = 0;
 
     for (let y = 2; y < this.procH - 2; y += 2) {
       for (let x = 2; x < this.procW - 2; x += 2) {
+        sampledPixels += 1;
         const idx = y * this.procW + x;
         const diff = Math.abs(gray[idx] - this.prevGray[idx]);
-        if (diff > 28) {
-          sumX += x * diff;
-          sumY += y * diff;
-          sumW += diff;
+        if (diff > 24) {
+          changedPixels += 1;
+          // 轻微偏向画面中上/挥手前沿区域，让抬手过线更跟手
+          const w = diff;
+          sumX += x * w;
+          sumY += y * w;
+          sumW += w;
         }
       }
     }
 
     this.prevGray = gray;
 
-    if (sumW < 1800) return null;
+    // 手持防抖：如果超过 46% 的画面同时大幅变动，多半是手机自身在剧烈晃动
+    if (sampledPixels > 0 && changedPixels / sampledPixels > 0.46) {
+      return { cameraShake: true };
+    }
+
+    if (sumW < 1350) return null;
     return {
       nx: (sumX / sumW) / this.procW,
       ny: (sumY / sumW) / this.procH,
-      weight: Math.min(1, sumW / 18000)
+      weight: Math.min(1, sumW / 15000)
     };
   }
 
-  _drawOverlay(mirror) {
+  _drawOverlay(mirror, now) {
     if (!this.overlayCanvas || !this.overlayCtx) return;
     const w = this.overlayCanvas.width;
     const h = this.overlayCanvas.height;
@@ -351,23 +458,91 @@ export class CameraTracker {
       this.videoEl.style.transform = mirror ? 'scaleX(-1)' : 'none';
     }
 
+    const lineY = Math.round(h * LAUNCH_LINE_Y);
+    const isFlashing = now < this.flashUntil;
+
+    // 1. 顶部“发射触发区”轻柔和底光
+    ctx.save();
+    ctx.fillStyle = isFlashing ? 'rgba(242, 142, 112, 0.34)' : 'rgba(242, 142, 112, 0.12)';
+    ctx.fillRect(0, 0, w, lineY);
+
+    // 2. 醒目水平虚线起抛线
+    ctx.strokeStyle = isFlashing ? '#FFD36B' : 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = isFlashing ? 3 : 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(6, lineY);
+    ctx.lineTo(w - 6, lineY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. 线旁简明提示文字
+    ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    const labelText = isFlashing ? '✨ 已发射叠印!' : '↑ 挥手 / 抛球冲过此线发射';
+    ctx.fillStyle = 'rgba(26, 22, 20, 0.58)';
+    const pillW = Math.min(w - 16, 168);
+    const px = (w - pillW) / 2;
+    const py = Math.max(6, lineY - 24);
+    const ph = 19;
+    const pr = 9;
+    ctx.beginPath();
+    ctx.moveTo(px + pr, py);
+    ctx.lineTo(px + pillW - pr, py);
+    ctx.quadraticCurveTo(px + pillW, py, px + pillW, py + pr);
+    ctx.lineTo(px + pillW, py + ph - pr);
+    ctx.quadraticCurveTo(px + pillW, py + ph, px + pillW - pr, py + ph);
+    ctx.lineTo(px + pr, py + ph);
+    ctx.quadraticCurveTo(px, py + ph, px, py + ph - pr);
+    ctx.lineTo(px, py + pr);
+    ctx.quadraticCurveTo(px, py, px + pr, py);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = isFlashing ? '#FFE8A3' : '#FFFFFF';
+    ctx.fillText(labelText, w / 2, py + 13);
+
+    // 4. 实时追踪拖尾与高亮圆点
+    for (let i = 0; i < this.trail.length; i++) {
+      const pt = this.trail[i];
+      const ratio = (i + 1) / this.trail.length;
+      ctx.fillStyle = this.mode === 'color' ? this.targetHex : '#F28E70';
+      ctx.globalAlpha = ratio * 0.45;
+      ctx.beginPath();
+      ctx.arc(pt.nx * w, pt.ny * h, 3 + ratio * 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
     if (this.lastDetectedPos) {
       const x = this.lastDetectedPos.nx * w;
       const y = this.lastDetectedPos.ny * h;
-      const r = 12 + this.lastDetectedPos.weight * 12;
+      const r = 11 + this.lastDetectedPos.weight * 10;
 
-      ctx.save();
       ctx.strokeStyle = this.mode === 'color' ? this.targetHex : '#F28E70';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+
+    // 5. 点按取色反馈光圈
+    if (this.tapRipple && now < this.tapRipple.until) {
+      const remain = (this.tapRipple.until - now) / 750;
+      const rx = this.tapRipple.nx * w;
+      const ry = this.tapRipple.ny * h;
+      ctx.strokeStyle = this.tapRipple.hex;
+      ctx.globalAlpha = remain;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 8 + (1 - remain) * 20, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 }

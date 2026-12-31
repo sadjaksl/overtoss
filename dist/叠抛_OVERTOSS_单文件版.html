@@ -198,6 +198,26 @@ button {
   box-shadow: 0 2px 10px rgba(239, 132, 101, 0.18);
 }
 
+.live-dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e55e3d;
+  box-shadow: 0 0 0 0 rgba(229, 94, 61, 0.55);
+  animation: livePulse 1.6s infinite;
+}
+
+.pill-btn.is-running .live-dot {
+  display: inline-block;
+}
+
+@keyframes livePulse {
+  0% { box-shadow: 0 0 0 0 rgba(229, 94, 61, 0.55); }
+  70% { box-shadow: 0 0 0 6px rgba(229, 94, 61, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(229, 94, 61, 0); }
+}
+
 .pill-btn.is-coplay {
   background: #fff6df;
   border-color: rgba(232, 181, 64, 0.72);
@@ -411,15 +431,15 @@ button {
   color: var(--ink-muted);
 }
 
-/* 顶部轻吐司提示 */
+/* 底部轻吐司提示（避开顶部悬浮面板） */
 .status-toast {
   position: absolute;
-  top: 10px;
+  bottom: 12px;
   left: 50%;
-  transform: translateX(-50%) translateY(-10px);
+  transform: translateX(-50%) translateY(10px);
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(47, 41, 39, 0.86);
+  background: rgba(47, 41, 39, 0.88);
   color: #fcfbf8;
   font-size: 12px;
   line-height: 1.35;
@@ -441,18 +461,46 @@ button {
   position: absolute;
   top: 10px;
   right: 10px;
-  width: 212px;
+  width: 248px;
   padding: 10px;
-  border-radius: 14px;
-  background: rgba(252, 250, 246, 0.94);
+  border-radius: 15px;
+  background: rgba(252, 250, 246, 0.96);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 10px 26px rgba(55, 45, 36, 0.16);
+  box-shadow: 0 12px 28px rgba(55, 45, 36, 0.18);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   z-index: 7;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.camera-hud {
+  width: 274px;
+}
+
+.hud-hide-btn {
+  min-width: 24px;
+  height: 22px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hud-stop-btn {
+  width: 100%;
+  height: 28px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b44a42;
+  background: rgba(232, 92, 82, 0.10);
+  border: 1px solid rgba(232, 92, 82, 0.24);
+  transition: background-color 0.15s ease;
+}
+
+.hud-stop-btn:active {
+  background: rgba(232, 92, 82, 0.20);
 }
 
 .hud-header {
@@ -1070,10 +1118,17 @@ button {
   }
 
   .floating-hud {
-    width: 174px;
-    padding: 8px;
+    width: min(236px, calc(100% - 16px));
+    padding: 9px;
     top: 8px;
     right: 8px;
+  }
+
+  .camera-hud {
+    width: min(272px, calc(100% - 16px));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
   }
 
   /* 底部 6 支剑玉丝滑横向贴合滑动 */
@@ -1165,12 +1220,14 @@ button {
 
         <button id="modeCameraBtn" class="pill-btn" type="button" data-mode="camera">
           <span class="btn-ico" aria-hidden="true">📷</span>
-          <span>摄像头追球</span>
+          <span id="cameraModeLabel">摄像头追球</span>
+          <span class="live-dot" aria-hidden="true"></span>
         </button>
 
         <button id="modeMotionBtn" class="pill-btn" type="button" data-mode="motion">
           <span class="btn-ico" aria-hidden="true">📱</span>
-          <span>体感甩抛</span>
+          <span id="motionModeLabel">体感甩抛</span>
+          <span class="live-dot" aria-hidden="true"></span>
         </button>
 
         <button id="coplayBtn" class="pill-btn" type="button">
@@ -1231,35 +1288,39 @@ button {
           <!-- 顶部轻吐司提示（模式反馈/权限提示） -->
           <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
 
-          <!-- 摄像头追球悬浮小窗 -->
+          <!-- 摄像头追球悬浮小窗（点 × 隐藏窗体、后台保持追球；底部按钮可彻底关闭） -->
           <aside id="cameraHud" class="floating-hud camera-hud is-hidden" aria-label="摄像头追球控制台">
             <div class="hud-header">
               <span class="hud-title">📷 摄像头追球</span>
               <div class="hud-actions">
                 <button id="camFlipBtn" class="hud-mini-btn" type="button" title="切换前后摄像头">切镜头</button>
-                <button id="camCloseBtn" class="hud-mini-btn" type="button" aria-label="关闭摄像头">×</button>
+                <button id="camCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏预览窗，保持后台追球" aria-label="隐藏预览窗">×</button>
               </div>
             </div>
             <div id="camPreviewWrap" class="cam-preview-wrap" title="点画面取色">
               <video id="camVideo" autoplay playsinline muted></video>
-              <canvas id="camOverlay" width="200" height="150"></canvas>
-              <span class="cam-tap-tip">点画面可取球色</span>
+              <canvas id="camOverlay" width="260" height="195"></canvas>
+              <span id="camTapTip" class="cam-tap-tip">挥手过线即抛 · 点画面可锁定实体球色</span>
+            </div>
+            <div class="motion-meter-track">
+              <div id="camMeterFill" class="motion-meter-fill"></div>
             </div>
             <div class="hud-mode-row">
-              <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">追动态</button>
+              <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">👋 挥手/追动态</button>
               <button id="camModeColorBtn" class="hud-seg-btn" type="button">
                 <span id="camColorSwatch" class="tiny-dot"></span>
-                追球色
+                点球追色
               </button>
             </div>
-            <p id="camStatusText" class="hud-note">准备启动摄像头…</p>
+            <p id="camStatusText" class="hud-note">准备启动摄像头…点右上角 × 可藏起此窗不挡画布</p>
+            <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
           </aside>
 
-          <!-- 手机体感甩抛悬浮条 -->
+          <!-- 手机体感甩抛悬浮条（点 × 隐藏设置框、画布零遮挡继续甩抛） -->
           <aside id="motionHud" class="floating-hud motion-hud is-hidden" aria-label="体感甩抛控制台">
             <div class="hud-header">
-              <span class="hud-title">📱 体感甩抛</span>
-              <button id="motionCloseBtn" class="hud-mini-btn" type="button" aria-label="关闭体感">×</button>
+              <span class="hud-title">📱 体感甩抛设置</span>
+              <button id="motionCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏设置框，画布零遮挡继续体感" aria-label="隐藏设置框">×</button>
             </div>
             <div class="motion-meter-track">
               <div id="motionMeterFill" class="motion-meter-fill"></div>
@@ -1269,7 +1330,8 @@ button {
               <button class="hud-seg-btn motion-sens-btn is-active" data-sens="medium" type="button">标准</button>
               <button class="hud-seg-btn motion-sens-btn" data-sens="high" type="button">灵敏</button>
             </div>
-            <p id="motionStatusText" class="hud-note">握紧手机向上甩动即可抛印</p>
+            <p id="motionStatusText" class="hud-note">选好灵敏度后点右上角 × 关掉此框，画布不遮挡照样可甩抛</p>
+            <button id="motionStopBtn" class="hud-stop-btn" type="button">停止体感 · 切回触屏</button>
           </aside>
         </div>
 
@@ -2654,13 +2716,60 @@ class RisographRenderer {
 
 /* ---- src/js/audio.js ---- */
 /**
- * 叠抛 OVERTOSS — 纯 Web Audio API 合成声音引擎（零外部音频资源依赖）
- * 木质剑玉轻磕、甩抛柔风、落印五声音阶马林巴、叠印双音和弦与出票走纸声
+ * 叠抛 OVERTOSS — 全平台移动端增强版 Web Audio 合成声音引擎
+ * 针对 iOS Safari / 微信内置浏览器 / Android 优化：
+ * 1) 在 touchstart / touchend / click / WeixinJSBridgeReady 中持续解锁直至 running
+ * 2) 启用 navigator.audioSession = 'playback' 并配合极短静音 WAV 激活媒体声道（突破 iPhone 静音拨片）
+ * 3) 主压缩器 + 温暖泛音配音，确保手机外放清脆悦耳、不破音
  */
+
+// 极短有效 PCM 静音 WAV（8kHz 8-bit mono，用于在 iOS/微信中把音频会话切换到媒体播放通道）
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 class SoundEngine {
   constructor() {
     this.enabled = true;
     this.ctx = null;
+    this.masterGain = null;
+    this.compressor = null;
+    this.unlocked = false;
+    this._silentAudio = null;
+    this._sessionPrimed = false;
+  }
+
+  _primeMediaSession() {
+    if (this._sessionPrimed || typeof window === 'undefined') return;
+
+    // iOS 17+ Safari AudioSession API：让 Web Audio 走媒体通道，不被侧边静音开关屏蔽
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch {
+      // 忽略不支持 audioSession 的浏览器
+    }
+
+    // 兼容旧版 iOS / 微信 WKWebView：在用户手势中播一段极短静音 <audio>
+    try {
+      if (!this._silentAudio && typeof Audio !== 'undefined') {
+        const audio = new Audio(SILENT_WAV_DATA_URI);
+        audio.setAttribute('playsinline', '');
+        audio.setAttribute('webkit-playsinline', '');
+        audio.muted = false;
+        audio.volume = 0.01;
+        this._silentAudio = audio;
+      }
+      if (this._silentAudio) {
+        const p = this._silentAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            this._sessionPrimed = true;
+          }).catch(() => {});
+        }
+      }
+    } catch {
+      // 静默容错
+    }
   }
 
   _ensureContext() {
@@ -2671,55 +2780,122 @@ class SoundEngine {
 
     if (!this.ctx) {
       this.ctx = new AudioCtx();
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
+      this.compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.004, this.ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.14, this.ctx.currentTime);
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.setValueAtTime(0.92, this.ctx.currentTime);
+
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
     }
-    if (this.ctx.state === 'suspended') {
+
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
       this.ctx.resume().catch(() => {});
     }
+
+    if (this.ctx.state === 'running') {
+      this.unlocked = true;
+    }
+
     return this.ctx;
   }
 
+  _outNode() {
+    return this.masterGain || (this.ctx ? this.ctx.destination : null);
+  }
+
+  /**
+   * 应在 touchend / click / touchstart / WeixinJSBridgeReady 内同步调用
+   */
   unlock() {
-    this._ensureContext();
+    if (!this.enabled) return false;
+    this._primeMediaSession();
+    const ctx = this._ensureContext();
+    if (!ctx) return false;
+
+    try {
+      if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+        ctx.resume().catch(() => {});
+      }
+      // 播放 1 采样静音缓冲触发 Apple WebKit 底层音频硬件激活
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // 忽略
+    }
+
+    if (ctx.state === 'running') {
+      this.unlocked = true;
+    }
+    return this.unlocked;
+  }
+
+  isRunning() {
+    return Boolean(this.ctx && this.ctx.state === 'running');
   }
 
   setEnabled(flag) {
     this.enabled = Boolean(flag);
     if (this.enabled) {
-      this._ensureContext();
+      this.unlock();
     }
   }
 
   /**
-   * 拿起 / 放回剑玉的清脆木球磕击声
+   * 拿起 / 放回剑玉的清脆木球磕击声（增强手机外放清晰度）
    */
   playWoodClack(isPutDown = false) {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    const out = this._outNode();
+    if (!ctx || !out) return;
 
     const now = ctx.currentTime;
+
+    // 主木腔敲击音
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
 
     osc.type = 'triangle';
-    const base = isPutDown ? 520 : 680;
+    const base = isPutDown ? 560 : 760;
     osc.frequency.setValueAtTime(base, now);
-    osc.frequency.exponentialRampToValueAtTime(base * 0.42, now + 0.055);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.44, now + 0.065);
 
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(isPutDown ? 900 : 1250, now);
-    filter.Q.setValueAtTime(2.6, now);
+    filter.frequency.setValueAtTime(isPutDown ? 980 : 1420, now);
+    filter.Q.setValueAtTime(2.2, now);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.22, now + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    gain.gain.linearRampToValueAtTime(0.46, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
 
     osc.start(now);
-    osc.stop(now + 0.08);
+    osc.stop(now + 0.095);
+
+    // 清脆高音木壳泛音点缀
+    const ping = ctx.createOscillator();
+    const pingGain = ctx.createGain();
+    ping.type = 'sine';
+    ping.frequency.setValueAtTime(isPutDown ? 1120 : 1580, now);
+    pingGain.gain.setValueAtTime(0.001, now);
+    pingGain.gain.linearRampToValueAtTime(0.16, now + 0.003);
+    pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    ping.connect(pingGain);
+    pingGain.connect(out);
+    ping.start(now);
+    ping.stop(now + 0.06);
   }
 
   /**
@@ -2727,7 +2903,8 @@ class SoundEngine {
    */
   playTossWhoosh(energy = 0.6) {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    const out = this._outNode();
+    if (!ctx || !out) return;
 
     const now = ctx.currentTime;
     const dur = 0.16 + energy * 0.08;
@@ -2735,7 +2912,7 @@ class SoundEngine {
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.5;
+      data[i] = (Math.random() * 2 - 1) * 0.65;
     }
 
     const noise = ctx.createBufferSource();
@@ -2743,29 +2920,30 @@ class SoundEngine {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(340, now);
-    filter.frequency.exponentialRampToValueAtTime(860 + energy * 520, now + dur * 0.75);
-    filter.Q.setValueAtTime(1.8, now);
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(1080 + energy * 620, now + dur * 0.72);
+    filter.Q.setValueAtTime(1.6, now);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.08 + energy * 0.05, now + dur * 0.3);
+    gain.gain.linearRampToValueAtTime(0.2 + energy * 0.12, now + dur * 0.28);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
 
     noise.start(now);
     noise.stop(now + dur + 0.02);
   }
 
   /**
-   * 落纸定影：低频柔印闷响 + 对应剑玉音高马林巴轻音
+   * 落纸定影：低频柔印闷响 + 对应剑玉音高温暖马林巴（带二次泛音适配手机扬声器）
    */
   playStamp(colorId) {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    const out = this._outNode();
+    if (!ctx || !out) return;
 
     const k = KENDAMA_MAP[colorId];
     const freq = k ? k.noteFreq : 329.63;
@@ -2775,17 +2953,18 @@ class SoundEngine {
     const thump = ctx.createOscillator();
     const thumpGain = ctx.createGain();
     thump.type = 'sine';
-    thump.frequency.setValueAtTime(150, now);
-    thump.frequency.exponentialRampToValueAtTime(58, now + 0.08);
-    thumpGain.gain.setValueAtTime(0.14, now);
-    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    thump.frequency.setValueAtTime(190, now);
+    thump.frequency.exponentialRampToValueAtTime(78, now + 0.085);
+    thumpGain.gain.setValueAtTime(0.28, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
     thump.connect(thumpGain);
-    thumpGain.connect(ctx.destination);
+    thumpGain.connect(out);
     thump.start(now);
-    thump.stop(now + 0.1);
+    thump.stop(now + 0.11);
 
-    // 温柔音阶余韵
-    this._playMarimbaNote(ctx, freq, now, 0.13, 0.34);
+    // 主基音 + 柔和明亮泛音（让小尺寸手机扬声器轻松听清温暖木琴感）
+    this._playMarimbaNote(ctx, out, freq, now, 0.30, 0.38);
+    this._playMarimbaNote(ctx, out, freq * 2, now + 0.004, 0.11, 0.18, 'triangle');
   }
 
   /**
@@ -2793,7 +2972,8 @@ class SoundEngine {
    */
   playOverlapChord(colorIdA, colorIdB) {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    const out = this._outNode();
+    if (!ctx || !out) return;
 
     const kA = KENDAMA_MAP[colorIdA];
     const kB = KENDAMA_MAP[colorIdB];
@@ -2801,8 +2981,9 @@ class SoundEngine {
     const fB = kB ? kB.noteFreq : 440.0;
     const now = ctx.currentTime;
 
-    this._playMarimbaNote(ctx, fA * 1.5, now + 0.02, 0.09, 0.45);
-    this._playMarimbaNote(ctx, fB * 2.0, now + 0.07, 0.08, 0.52);
+    this._playMarimbaNote(ctx, out, fA * 1.5, now + 0.015, 0.22, 0.48);
+    this._playMarimbaNote(ctx, out, fB * 2.0, now + 0.065, 0.20, 0.56);
+    this._playMarimbaNote(ctx, out, fB * 3.0, now + 0.095, 0.08, 0.32, 'triangle');
   }
 
   /**
@@ -2810,42 +2991,41 @@ class SoundEngine {
    */
   playTicketPrint() {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    const out = this._outNode();
+    if (!ctx || !out) return;
 
     const now = ctx.currentTime;
-    // 走纸细微齿轮质感
     for (let i = 0; i < 6; i++) {
       const t = now + i * 0.055;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(160 + i * 18, t);
-      gain.gain.setValueAtTime(0.018, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(220 + i * 26, t);
+      gain.gain.setValueAtTime(0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       osc.start(t);
-      osc.stop(t + 0.04);
+      osc.stop(t + 0.045);
     }
 
-    // 温暖三和弦收尾
-    this._playMarimbaNote(ctx, 523.25, now + 0.34, 0.11, 0.42);
-    this._playMarimbaNote(ctx, 659.25, now + 0.42, 0.11, 0.48);
-    this._playMarimbaNote(ctx, 783.99, now + 0.5, 0.12, 0.62);
+    this._playMarimbaNote(ctx, out, 523.25, now + 0.34, 0.24, 0.44);
+    this._playMarimbaNote(ctx, out, 659.25, now + 0.42, 0.24, 0.50);
+    this._playMarimbaNote(ctx, out, 783.99, now + 0.50, 0.26, 0.65);
   }
 
-  _playMarimbaNote(ctx, freq, startTime, volume, duration) {
+  _playMarimbaNote(ctx, out, freq, startTime, volume, duration, type = 'sine') {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
+    osc.type = type;
     osc.frequency.setValueAtTime(freq, startTime);
 
     gain.gain.setValueAtTime(0.001, startTime);
-    gain.gain.linearRampToValueAtTime(volume, startTime + 0.012);
+    gain.gain.linearRampToValueAtTime(volume, startTime + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.start(startTime);
     osc.stop(startTime + duration + 0.02);
   }
@@ -2853,12 +3033,12 @@ class SoundEngine {
 
 /* ---- src/js/inputs/cameraTracker.js ---- */
 /**
- * 叠抛 OVERTOSS — 摄像头实时追球引擎
- * 支持：
- * 1) 选色追实球（HSV 色彩聚类，支持点按画面取色或自动匹配当前剑玉）
- * 2) 动态抛物追踪（帧差法，无需实体彩色剑玉，挥手/抛小物即可玩）
- * 3) 手机端前后摄一键切换（user / environment）
+ * 叠抛 OVERTOSS — 直观可视化摄像头追球引擎（双栖稳定版）
+ * 1) 追动态（默认）：零门槛，对着镜头抬手或抛任意小物冲过「虚线起抛线」即刻发射！内置手持防抖过滤
+ * 2) 追球色：点按画面中的实体剑玉球即可锁定球色，同样支持过线发射与快抛脉冲双触发
+ * 3) 叠加高清 HUD：实时追踪光标、轨迹拖尾、起抛虚线区与触发闪光反馈，支持隐藏预览窗后继续后台追踪
  */
+const LAUNCH_LINE_Y = 0.43; // 画面上方 43% 处为直观起抛线
 
 function rgbToHsv(r, g, b) {
   const rn = r / 255;
@@ -2882,13 +3062,45 @@ function hueDiff(h1, h2) {
   const diff = Math.abs(h1 - h2);
   return Math.min(diff, 360 - diff);
 }
+
+/**
+ * 纯函数触发判定器（抽离以便 Node 单元测试验证过线触发与快抛脉冲）
+ */
+function evaluateCameraTrigger({
+  prevY,
+  currY,
+  vy,
+  wasBelowLine,
+  belowAgeMs,
+  risingFrames,
+  peakVy,
+  cooldownPassed
+}) {
+  if (!cooldownPassed) return { fired: false, energy: 0, reason: null };
+
+  // 方式 A：直观过线触发（物体或手从起抛线下方跨入上方触发区）
+  const crossedUp = wasBelowLine && belowAgeMs <= 850 && prevY > LAUNCH_LINE_Y - 0.02 && currY <= LAUNCH_LINE_Y;
+  if (crossedUp && vy < -0.14) {
+    const energy = Math.min(1, Math.max(0.45, Math.abs(vy) / 1.45));
+    return { fired: true, energy, reason: 'cross-line' };
+  }
+
+  // 方式 B：快速上抛脉冲（即便起始位置已在画面偏上方，快速向上抛也能触发）
+  if (risingFrames >= 2 && peakVy < -0.58 && vy > peakVy * 0.45) {
+    const energy = Math.min(1, Math.max(0.42, Math.abs(peakVy) / 1.85));
+    return { fired: true, energy, reason: 'fast-impulse' };
+  }
+
+  return { fired: false, energy: 0, reason: null };
+}
 class CameraTracker {
-  constructor({ videoEl, overlayCanvas, onToss, onStatus }) {
+  constructor({ videoEl, overlayCanvas, onToss, onStatus, onActivity }) {
     this.videoEl = videoEl;
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
     this.onToss = onToss || (() => {});
     this.onStatus = onStatus || (() => {});
+    this.onActivity = onActivity || (() => {});
 
     this.procW = 120;
     this.procH = 90;
@@ -2913,7 +3125,13 @@ class CameraTracker {
     this.risingVx = 0;
     this.risingFrames = 0;
     this.cooldownUntil = 0;
+    this.lastBelowTime = 0;
+    this.wasBelowLine = false;
     this.lastDetectedPos = null;
+    this.trail = [];
+    this.flashUntil = 0;
+    this.tapRipple = null;
+    this.shakeNoticeUntil = 0;
   }
 
   setMode(mode) {
@@ -2922,7 +3140,13 @@ class CameraTracker {
     this.smoothX = null;
     this.smoothY = null;
     this.risingFrames = 0;
-    this.onStatus(this.mode === 'color' ? '追色模式：点预览画面可取球色' : '动态模式：向上挥手或抛球即可触发');
+    this.wasBelowLine = false;
+    this.trail = [];
+    this.onStatus(
+      this.mode === 'color'
+        ? '追球色：点一下画面里的实体球取色，再向上抛过虚线'
+        : '追动态：抬手或抛小物冲过上方虚线即发射'
+    );
   }
 
   syncKendamaColor(colorId) {
@@ -2933,7 +3157,7 @@ class CameraTracker {
   }
 
   /**
-   * 点按摄像头画面取样目标球色（自动处理前置镜像）
+   * 点按摄像头画面取样目标球色（自动处理前置镜像 + 显示取色光圈反馈）
    */
   sampleColorAt(normX, normY) {
     if (!this.active || !this.videoEl || this.videoEl.readyState < 2) return null;
@@ -2947,11 +3171,13 @@ class CameraTracker {
     let gSum = 0;
     let bSum = 0;
     let count = 0;
+    const startX = Math.max(0, px - radius);
+    const startY = Math.max(0, py - radius);
     const data = this.procCtx.getImageData(
-      Math.max(0, px - radius),
-      Math.max(0, py - radius),
-      Math.min(this.procW - Math.max(0, px - radius), radius * 2 + 1),
-      Math.min(this.procH - Math.max(0, py - radius), radius * 2 + 1)
+      startX,
+      startY,
+      Math.min(this.procW - startX, radius * 2 + 1),
+      Math.min(this.procH - startY, radius * 2 + 1)
     ).data;
 
     for (let i = 0; i < data.length; i += 4) {
@@ -2968,13 +3194,14 @@ class CameraTracker {
     this.targetHsv = rgbToHsv(r, g, b);
     this.targetHex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
     this.mode = 'color';
-    this.onStatus(`已锁定球色（色相 ${Math.round(this.targetHsv.h)}°），向上抛起试试`);
+    this.tapRipple = { nx: normX, ny: normY, hex: this.targetHex, until: performance.now() + 750 };
+    this.onStatus('已锁定球色！把球从虚线下方往上抛即可发射');
     return this.targetHex;
   }
 
   async start(facingMode = this.facingMode) {
     if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-      const msg = '摄像头需要 HTTPS 安全链接（请通过在线 HTTPS 网址或 localhost 打开）';
+      const msg = '摄像头需要 HTTPS 安全链接（请通过在线 HTTPS 网址打开）';
       this.onStatus(msg, true);
       throw new Error(msg);
     }
@@ -2996,8 +3223,7 @@ class CameraTracker {
           height: { ideal: 360 }
         }
       });
-    } catch (err) {
-      // 若指定前后摄失败，退回默认摄像头重试一次
+    } catch {
       try {
         this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
       } catch (fallbackErr) {
@@ -3018,8 +3244,14 @@ class CameraTracker {
     this.prevGray = null;
     this.smoothX = null;
     this.smoothY = null;
+    this.trail = [];
+    this.wasBelowLine = false;
     this.lastFrameTime = performance.now();
-    this.onStatus(this.mode === 'color' ? '追色中：把实体剑玉举入画面向上抛' : '动态追踪中：向上抛球或挥手触发叠印');
+    this.onStatus(
+      this.mode === 'color'
+        ? '追球色：点画面里的球取色，再向上抛过虚线'
+        : '追动态就绪：对着镜头向上挥手或抛球冲过虚线'
+    );
 
     this._loop();
   }
@@ -3049,6 +3281,8 @@ class CameraTracker {
     }
     this.prevGray = null;
     this.lastDetectedPos = null;
+    this.trail = [];
+    this.onActivity(0);
   }
 
   _loop() {
@@ -3069,6 +3303,19 @@ class CameraTracker {
 
     const mirror = this.facingMode === 'user';
 
+    if (detected && detected.cameraShake) {
+      // 整屏抖动（手机本身晃动）：忽略触发避免误判或质心拉偏
+      this.risingFrames = 0;
+      this.risingPeakVy = 0;
+      if (now > this.shakeNoticeUntil) {
+        this.shakeNoticeUntil = now + 1500;
+        this.onStatus('画面微晃，稳住手机再抬手/抛球过线会更准');
+      }
+      this.onActivity(0.12);
+      this._drawOverlay(mirror, now);
+      return;
+    }
+
     if (detected) {
       const nx = mirror ? 1 - detected.nx : detected.nx;
       const ny = detected.ny;
@@ -3079,21 +3326,46 @@ class CameraTracker {
       } else {
         const prevX = this.smoothX;
         const prevY = this.smoothY;
-        const alpha = 0.45;
+        const alpha = 0.52;
         this.smoothX += (nx - this.smoothX) * alpha;
         this.smoothY += (ny - this.smoothY) * alpha;
 
         const vx = (this.smoothX - prevX) / dt;
-        const vy = (this.smoothY - prevY) / dt; // 向上为负值
+        const vy = (this.smoothY - prevY) / dt; // 向上为负
 
-        // 识别明显向上抛起的连续加速与顶点释放
-        if (vy < -0.52) {
+        if (this.smoothY > LAUNCH_LINE_Y + 0.03) {
+          this.wasBelowLine = true;
+          this.lastBelowTime = now;
+        }
+
+        if (vy < -0.35) {
           this.risingFrames += 1;
           this.risingPeakVy = Math.min(this.risingPeakVy, vy);
-          this.risingVx = this.risingVx * 0.6 + vx * 0.4;
-        } else if (this.risingFrames >= 2 && now >= this.cooldownUntil) {
-          const strength = Math.min(1, Math.max(0.32, Math.abs(this.risingPeakVy) / 2.2));
+          this.risingVx = this.risingVx * 0.55 + vx * 0.45;
+        } else if (vy > 0.25) {
+          this.risingFrames = 0;
+          this.risingPeakVy = 0;
+        }
+
+        // 实时高度/速度进度反馈
+        const proximity = Math.max(0, Math.min(1, (0.85 - this.smoothY) / 0.55));
+        this.onActivity(Math.max(proximity * 0.85, Math.min(1, Math.abs(Math.min(0, vy)) / 1.4)));
+
+        const result = evaluateCameraTrigger({
+          prevY,
+          currY: this.smoothY,
+          vy,
+          wasBelowLine: this.wasBelowLine,
+          belowAgeMs: now - this.lastBelowTime,
+          risingFrames: this.risingFrames,
+          peakVy: this.risingPeakVy,
+          cooldownPassed: now >= this.cooldownUntil
+        });
+
+        if (result.fired) {
           this.cooldownUntil = now + 560;
+          this.flashUntil = now + 380;
+          this.wasBelowLine = false;
           this.risingFrames = 0;
           const fireVx = this.risingVx;
           this.risingPeakVy = 0;
@@ -3103,30 +3375,33 @@ class CameraTracker {
             normX: this.smoothX,
             normY: this.smoothY,
             vx: fireVx,
-            vy: -Math.abs(strength),
-            energy: strength
+            vy: -result.energy,
+            energy: result.energy
           });
-        } else if (vy > 0.15) {
-          this.risingFrames = 0;
-          this.risingPeakVy = 0;
         }
       }
 
       this.lastDetectedPos = { nx: this.smoothX, ny: this.smoothY, weight: detected.weight };
+      this.trail.push({ nx: this.smoothX, ny: this.smoothY, t: now });
+      if (this.trail.length > 10) this.trail.shift();
     } else {
       this.risingFrames = 0;
       this.risingPeakVy = 0;
       this.lastDetectedPos = null;
+      this.onActivity(0);
+      if (this.trail.length > 0 && now - this.trail[this.trail.length - 1].t > 260) {
+        this.trail = [];
+      }
     }
 
-    this._drawOverlay(mirror);
+    this._drawOverlay(mirror, now);
   }
 
   _detectColorCentroid(data) {
     const { h: th, s: ts, v: tv } = this.targetHsv;
-    const hTol = 26;
-    const minSat = Math.max(0.18, ts * 0.45);
-    const minVal = Math.max(0.22, tv * 0.4);
+    const hTol = 28;
+    const minSat = Math.max(0.16, ts * 0.42);
+    const minVal = Math.max(0.20, tv * 0.38);
 
     let sumX = 0;
     let sumY = 0;
@@ -3144,11 +3419,11 @@ class CameraTracker {
       }
     }
 
-    if (count < 10) return null;
+    if (count < 8) return null;
     return {
       nx: (sumX / count) / this.procW,
       ny: (sumY / count) / this.procH,
-      weight: Math.min(1, count / 120)
+      weight: Math.min(1, count / 110)
     };
   }
 
@@ -3168,30 +3443,41 @@ class CameraTracker {
     let sumX = 0;
     let sumY = 0;
     let sumW = 0;
+    let changedPixels = 0;
+    let sampledPixels = 0;
 
     for (let y = 2; y < this.procH - 2; y += 2) {
       for (let x = 2; x < this.procW - 2; x += 2) {
+        sampledPixels += 1;
         const idx = y * this.procW + x;
         const diff = Math.abs(gray[idx] - this.prevGray[idx]);
-        if (diff > 28) {
-          sumX += x * diff;
-          sumY += y * diff;
-          sumW += diff;
+        if (diff > 24) {
+          changedPixels += 1;
+          // 轻微偏向画面中上/挥手前沿区域，让抬手过线更跟手
+          const w = diff;
+          sumX += x * w;
+          sumY += y * w;
+          sumW += w;
         }
       }
     }
 
     this.prevGray = gray;
 
-    if (sumW < 1800) return null;
+    // 手持防抖：如果超过 46% 的画面同时大幅变动，多半是手机自身在剧烈晃动
+    if (sampledPixels > 0 && changedPixels / sampledPixels > 0.46) {
+      return { cameraShake: true };
+    }
+
+    if (sumW < 1350) return null;
     return {
       nx: (sumX / sumW) / this.procW,
       ny: (sumY / sumW) / this.procH,
-      weight: Math.min(1, sumW / 18000)
+      weight: Math.min(1, sumW / 15000)
     };
   }
 
-  _drawOverlay(mirror) {
+  _drawOverlay(mirror, now) {
     if (!this.overlayCanvas || !this.overlayCtx) return;
     const w = this.overlayCanvas.width;
     const h = this.overlayCanvas.height;
@@ -3202,24 +3488,92 @@ class CameraTracker {
       this.videoEl.style.transform = mirror ? 'scaleX(-1)' : 'none';
     }
 
+    const lineY = Math.round(h * LAUNCH_LINE_Y);
+    const isFlashing = now < this.flashUntil;
+
+    // 1. 顶部“发射触发区”轻柔和底光
+    ctx.save();
+    ctx.fillStyle = isFlashing ? 'rgba(242, 142, 112, 0.34)' : 'rgba(242, 142, 112, 0.12)';
+    ctx.fillRect(0, 0, w, lineY);
+
+    // 2. 醒目水平虚线起抛线
+    ctx.strokeStyle = isFlashing ? '#FFD36B' : 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = isFlashing ? 3 : 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(6, lineY);
+    ctx.lineTo(w - 6, lineY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. 线旁简明提示文字
+    ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    const labelText = isFlashing ? '✨ 已发射叠印!' : '↑ 挥手 / 抛球冲过此线发射';
+    ctx.fillStyle = 'rgba(26, 22, 20, 0.58)';
+    const pillW = Math.min(w - 16, 168);
+    const px = (w - pillW) / 2;
+    const py = Math.max(6, lineY - 24);
+    const ph = 19;
+    const pr = 9;
+    ctx.beginPath();
+    ctx.moveTo(px + pr, py);
+    ctx.lineTo(px + pillW - pr, py);
+    ctx.quadraticCurveTo(px + pillW, py, px + pillW, py + pr);
+    ctx.lineTo(px + pillW, py + ph - pr);
+    ctx.quadraticCurveTo(px + pillW, py + ph, px + pillW - pr, py + ph);
+    ctx.lineTo(px + pr, py + ph);
+    ctx.quadraticCurveTo(px, py + ph, px, py + ph - pr);
+    ctx.lineTo(px, py + pr);
+    ctx.quadraticCurveTo(px, py, px + pr, py);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = isFlashing ? '#FFE8A3' : '#FFFFFF';
+    ctx.fillText(labelText, w / 2, py + 13);
+
+    // 4. 实时追踪拖尾与高亮圆点
+    for (let i = 0; i < this.trail.length; i++) {
+      const pt = this.trail[i];
+      const ratio = (i + 1) / this.trail.length;
+      ctx.fillStyle = this.mode === 'color' ? this.targetHex : '#F28E70';
+      ctx.globalAlpha = ratio * 0.45;
+      ctx.beginPath();
+      ctx.arc(pt.nx * w, pt.ny * h, 3 + ratio * 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
     if (this.lastDetectedPos) {
       const x = this.lastDetectedPos.nx * w;
       const y = this.lastDetectedPos.ny * h;
-      const r = 12 + this.lastDetectedPos.weight * 12;
+      const r = 11 + this.lastDetectedPos.weight * 10;
 
-      ctx.save();
       ctx.strokeStyle = this.mode === 'color' ? this.targetHex : '#F28E70';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+
+    // 5. 点按取色反馈光圈
+    if (this.tapRipple && now < this.tapRipple.until) {
+      const remain = (this.tapRipple.until - now) / 750;
+      const rx = this.tapRipple.nx * w;
+      const ry = this.tapRipple.ny * h;
+      ctx.strokeStyle = this.tapRipple.hex;
+      ctx.globalAlpha = remain;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 8 + (1 - remain) * 20, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 }
 
@@ -3284,7 +3638,7 @@ class MotionTossController {
     this.active = true;
     this.hasEventData = false;
     window.addEventListener('devicemotion', this._boundHandler, { passive: true });
-    this.onStatus('体感已就绪：手握手机向上轻甩，像抛起一颗剑玉');
+    this.onStatus('体感已就绪：点右上角 × 关掉此框不挡画布，握稳手机向上甩动即可抛印');
 
     // 若 1.8 秒后依然没有任何传感器数据（如台式机浏览器），给出温和提示
     setTimeout(() => {
@@ -4058,6 +4412,8 @@ class OvertossApp {
   constructor() {
     this.dom = {
       manualModeLabel: document.getElementById('manualModeLabel'),
+      cameraModeLabel: document.getElementById('cameraModeLabel'),
+      motionModeLabel: document.getElementById('motionModeLabel'),
       modeManualBtn: document.getElementById('modeManualBtn'),
       modeCameraBtn: document.getElementById('modeCameraBtn'),
       modeMotionBtn: document.getElementById('modeMotionBtn'),
@@ -4085,6 +4441,8 @@ class OvertossApp {
       camPreviewWrap: document.getElementById('camPreviewWrap'),
       camFlipBtn: document.getElementById('camFlipBtn'),
       camCloseBtn: document.getElementById('camCloseBtn'),
+      camStopBtn: document.getElementById('camStopBtn'),
+      camMeterFill: document.getElementById('camMeterFill'),
       camModeMotionBtn: document.getElementById('camModeMotionBtn'),
       camModeColorBtn: document.getElementById('camModeColorBtn'),
       camColorSwatch: document.getElementById('camColorSwatch'),
@@ -4092,6 +4450,7 @@ class OvertossApp {
 
       motionHud: document.getElementById('motionHud'),
       motionCloseBtn: document.getElementById('motionCloseBtn'),
+      motionStopBtn: document.getElementById('motionStopBtn'),
       motionMeterFill: document.getElementById('motionMeterFill'),
       motionStatusText: document.getElementById('motionStatusText'),
 
@@ -4119,6 +4478,8 @@ class OvertossApp {
     this.heldColorId = KENDAMAS[0].id;
     this.lastColorId = KENDAMAS[0].id;
     this.activeInputMode = 'manual'; // 'manual' | 'camera' | 'motion'
+    this.cameraHudVisible = false;
+    this.motionHudVisible = false;
 
     this.engine = new OvertossEngine({
       editionNumber: this.archive.getNextEditionNumber(),
@@ -4169,6 +4530,11 @@ class OvertossApp {
       onStatus: (msg, isErr) => {
         this.dom.camStatusText.textContent = msg;
         if (isErr) this.showToast(msg, 3200);
+      },
+      onActivity: (ratio) => {
+        if (this.dom.camMeterFill) {
+          this.dom.camMeterFill.style.width = `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`;
+        }
       }
     });
 
@@ -4343,17 +4709,26 @@ class OvertossApp {
   }
 
   _bindEvents() {
-    // 任意首次交互解锁 Web Audio
-    const unlockOnce = () => {
+    // 全平台移动端音频解锁（持续在 touchstart / touchend / click / 微信桥接下唤醒，切回前台自动续命）
+    const tryUnlockAudio = () => {
+      if (!this.sound.enabled) return;
       this.sound.unlock();
-      window.removeEventListener('pointerdown', unlockOnce);
     };
-    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    ['touchstart', 'touchend', 'click', 'pointerdown'].forEach((evt) => {
+      window.addEventListener(evt, tryUnlockAudio, { capture: true, passive: true });
+    });
+    document.addEventListener('WeixinJSBridgeReady', tryUnlockAudio, false);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        tryUnlockAudio();
+      }
+    });
 
     // 底部剑玉色卡点击：拿起/放下
     this.dom.kendamaDock.addEventListener('click', (e) => {
       const card = e.target.closest('.kendama-card');
       if (!card) return;
+      this.sound.unlock();
       const id = card.dataset.colorId;
       if (this.heldColorId === id) {
         this.heldColorId = null;
@@ -4370,11 +4745,12 @@ class OvertossApp {
 
     // 交互模式按钮
     this.dom.modeManualBtn.addEventListener('click', () => this._switchMode('manual'));
-    this.dom.modeCameraBtn.addEventListener('click', () => this._switchMode('camera'));
-    this.dom.modeMotionBtn.addEventListener('click', () => this._switchMode('motion'));
+    this.dom.modeCameraBtn.addEventListener('click', () => this._handleModeButtonTap('camera'));
+    this.dom.modeMotionBtn.addEventListener('click', () => this._handleModeButtonTap('motion'));
 
     // 模拟多人同抛开关
     this.dom.coplayBtn.addEventListener('click', () => {
+      this.sound.unlock();
       if (this.coplay.active) {
         this.coplay.stop();
         this.dom.coplayBtn.classList.remove('is-coplay');
@@ -4387,14 +4763,20 @@ class OvertossApp {
       this._syncHeaderMeta();
     });
 
-    // 音效开关
+    // 音效开关（开启时同步解锁并立即播放试音）
     this.dom.soundBtn.addEventListener('click', () => {
       const next = !this.sound.enabled;
       this.sound.setEnabled(next);
       this.dom.soundBtn.classList.toggle('is-on', next);
       this.dom.soundBtn.setAttribute('aria-pressed', String(next));
       this.dom.soundIcon.textContent = next ? '🔊' : '🔇';
-      if (next) this.sound.playWoodClack(false);
+      if (next) {
+        this.sound.unlock();
+        this.sound.playWoodClack(false);
+        this.showToast('音效已开启（如无声请调大手机媒体音量）', 2000);
+      } else {
+        this.showToast('已静音', 1200);
+      }
     });
 
     // 重置画布
@@ -4423,8 +4805,9 @@ class OvertossApp {
       this.showToast('已清空全部本地档案', 1600);
     });
 
-    // 摄像头悬浮窗控制
-    this.dom.camCloseBtn.addEventListener('click', () => this._switchMode('manual'));
+    // 摄像头悬浮窗控制：× = 仅隐藏窗口继续后台追球；底部按钮 = 彻底停止
+    this.dom.camCloseBtn.addEventListener('click', () => this._setCameraHudVisible(false, true));
+    this.dom.camStopBtn.addEventListener('click', () => this._switchMode('manual'));
     this.dom.camFlipBtn.addEventListener('click', async () => {
       try {
         const mode = await this.cameraTracker.toggleFacingMode();
@@ -4455,14 +4838,16 @@ class OvertossApp {
       }
     });
 
-    // 手机体感悬浮窗控制
-    this.dom.motionCloseBtn.addEventListener('click', () => this._switchMode('manual'));
+    // 手机体感悬浮窗控制：× = 隐藏设置框不挡画布、体感继续后台运行；底部按钮 = 彻底停止
+    this.dom.motionCloseBtn.addEventListener('click', () => this._setMotionHudVisible(false, true));
+    this.dom.motionStopBtn.addEventListener('click', () => this._switchMode('manual'));
     this.dom.motionHud.querySelectorAll('.motion-sens-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.motionController.setSensitivity(btn.dataset.sens);
         this.dom.motionHud.querySelectorAll('.motion-sens-btn').forEach((b) => {
           b.classList.toggle('is-active', b === btn);
         });
+        this.showToast(`灵敏度已切为「${btn.textContent}」，点 × 收起面板即可畅玩`, 1800);
       });
     });
 
@@ -4511,6 +4896,7 @@ class OvertossApp {
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button && e.button !== 0) return;
       e.preventDefault();
+      this.sound.unlock();
       canvas.setPointerCapture(e.pointerId);
 
       const pos = toLocal(e);
@@ -4551,6 +4937,7 @@ class OvertossApp {
     const finishDrag = (e) => {
       if (!this.drag.active || e.pointerId !== this.drag.pointerId) return;
       e.preventDefault();
+      this.sound.unlock();
       const pos = toLocal(e);
       const totalDist = Math.hypot(pos.x - this.drag.startX, pos.y - this.drag.startY);
       const colorId = this.drag.colorId;
@@ -4611,53 +4998,96 @@ class OvertossApp {
     return { vx, vy, energy };
   }
 
+  _setCameraHudVisible(visible, showHint = false) {
+    this.cameraHudVisible = Boolean(visible);
+    this.dom.cameraHud.classList.toggle('is-hidden', !this.cameraHudVisible);
+    if (!this.cameraHudVisible && showHint && this.activeInputMode === 'camera') {
+      this.showToast('已隐藏预览窗，摄像头仍在后台追球 · 再点顶栏「追球中」可重开', 2400);
+    }
+  }
+
+  _setMotionHudVisible(visible, showHint = false) {
+    this.motionHudVisible = Boolean(visible);
+    this.dom.motionHud.classList.toggle('is-hidden', !this.motionHudVisible);
+    if (!this.motionHudVisible && showHint && this.activeInputMode === 'motion') {
+      this.showToast('已隐藏设置框，体感甩抛后台运行中 · 轻甩手机即可抛印', 2400);
+    }
+  }
+
+  _syncModeButtons() {
+    const isManual = this.activeInputMode === 'manual';
+    const isCamera = this.activeInputMode === 'camera';
+    const isMotion = this.activeInputMode === 'motion';
+
+    this.dom.modeManualBtn.classList.toggle('is-active', isManual);
+    this.dom.modeCameraBtn.classList.toggle('is-active', isCamera);
+    this.dom.modeCameraBtn.classList.toggle('is-running', isCamera);
+    this.dom.modeMotionBtn.classList.toggle('is-active', isMotion);
+    this.dom.modeMotionBtn.classList.toggle('is-running', isMotion);
+
+    if (this.dom.cameraModeLabel) {
+      this.dom.cameraModeLabel.textContent = isCamera ? '追球中' : '摄像头追球';
+    }
+    if (this.dom.motionModeLabel) {
+      this.dom.motionModeLabel.textContent = isMotion ? '体感中' : '体感甩抛';
+    }
+  }
+
+  async _handleModeButtonTap(mode) {
+    this.sound.unlock();
+    if (mode === 'camera' && this.activeInputMode === 'camera') {
+      // 运行中再点顶栏按钮：在展开与隐藏悬浮窗间优雅切换，绝不误关后台追球
+      this._setCameraHudVisible(!this.cameraHudVisible, true);
+      return;
+    }
+    if (mode === 'motion' && this.activeInputMode === 'motion') {
+      this._setMotionHudVisible(!this.motionHudVisible, true);
+      return;
+    }
+    await this._switchMode(mode);
+  }
+
   async _switchMode(mode) {
-    // 关闭先前硬件输入
+    this.sound.unlock();
+    // 切换离开某硬件模式时彻底释放该硬件
     if (this.activeInputMode === 'camera' && mode !== 'camera') {
       this.cameraTracker.stop();
-      this.dom.cameraHud.classList.add('is-hidden');
+      this._setCameraHudVisible(false);
     }
     if (this.activeInputMode === 'motion' && mode !== 'motion') {
       this.motionController.stop();
-      this.dom.motionHud.classList.add('is-hidden');
+      this._setMotionHudVisible(false);
     }
 
     if (mode === 'camera') {
-      if (this.activeInputMode === 'camera') {
-        this._switchMode('manual');
-        return;
-      }
-      this.dom.cameraHud.classList.remove('is-hidden');
+      this._setCameraHudVisible(true);
       this.dom.camStatusText.textContent = '正在申请摄像头权限…';
       try {
         await this.cameraTracker.start();
         this.activeInputMode = 'camera';
       } catch {
         this.cameraTracker.stop();
-        this.dom.cameraHud.classList.add('is-hidden');
+        this._setCameraHudVisible(false);
         this.activeInputMode = 'manual';
       }
     } else if (mode === 'motion') {
-      if (this.activeInputMode === 'motion') {
-        this._switchMode('manual');
-        return;
-      }
-      this.dom.motionHud.classList.remove('is-hidden');
+      this._setMotionHudVisible(true);
       try {
         await this.motionController.start();
         this.activeInputMode = 'motion';
       } catch {
         this.motionController.stop();
-        this.dom.motionHud.classList.add('is-hidden');
+        this._setMotionHudVisible(false);
         this.activeInputMode = 'manual';
       }
     } else {
+      if (this.activeInputMode !== 'manual') {
+        this.showToast('已切回触屏 / 鼠标甩抛模式', 1500);
+      }
       this.activeInputMode = 'manual';
     }
 
-    this.dom.modeManualBtn.classList.toggle('is-active', this.activeInputMode === 'manual');
-    this.dom.modeCameraBtn.classList.toggle('is-active', this.activeInputMode === 'camera');
-    this.dom.modeMotionBtn.classList.toggle('is-active', this.activeInputMode === 'motion');
+    this._syncModeButtons();
   }
 
   _issueTicketFromLiveCanvas() {

@@ -48,9 +48,10 @@
 - [x] 2026-12-31：实现摄像头追球、手机体感、模拟多人、高清出票、本地档案与响应式 UI
 - [x] 2026-12-31：编写单文件打包脚本（`139.7 KB`）与自动化测试（5/5 通过）
 - [x] 2026-12-31：执行桌面/手机双视口浏览器实测、视觉精修复检与单文件验证（零报错）
-- [ ] 推送至 GitHub Pages 上线并生成验收 Walkthrough
+- [x] 2026-12-31：推送至 GitHub Pages 上线（`https://sadjaksl.github.io/overtoss/` 实测 HTTP 200）并生成验收 Walkthrough
+- [x] 2026-12-31：响应真机反馈完成二轮升级（iOS/微信音频全平台解锁与音量增强、体感/摄像头面板点 `×` 隐藏后后台零遮挡运行、摄像头「虚线起抛线 + 手持防抖」直观化改造）
 
-> 下一步衔接：提交推送 `sadjaksl/overtoss` 并确认 `https://sadjaksl.github.io/overtoss/` 返回 HTTP 200。
+> 当前状态：二轮真机体验优化已构建、实测并准备推送更新至线上 GitHub Pages。
 
 ## 4. 决策与问题记录
 
@@ -61,3 +62,6 @@
 | 2026-12-31 | 出票支持「经典版画卡 / 展厅竖版票根」双模式，并直接渲染高清 `<img>` | 兼容微信/iOS Safari 长按保存至相册 | `exporter.js`, `index.html` |
 | 2026-12-31 | 零外链纯静态部署至 GitHub Pages (`sadjaksl/overtoss`) + 本地单文件 HTML | 手机摄像头/体感强制要求 HTTPS，零 CDN 保障微信秒开 | `scripts/build-standalone.mjs`, 部署流程 |
 | 2026-12-31 | 视觉复检精修：调柔单层墨色透明度至 0.86、优化多人同抛边缘分布、增大手机端对位十字安全间距 | 避免多层正片叠底发暗，彻底消除 390px 屏顶栏文字截断与 `+` 轻贴 | `shapes.js`, `engine.js`, `coplaySimulator.js`, `styles.css` |
+| 2026-12-31 | 本仓库 remote 采用 `https://sadjaksl@github.com/sadjaksl/overtoss.git` 配合 `gh` 凭证推送 | 绕开本机全局 `insteadOf` 将 `https://github.com/` 强制改写为 SSH 导致的 443 断连 | 本地 `.git/config` |
+| 2026-12-31 | 手机端音频改用 `touchstart`/`touchend`/`click` + `WeixinJSBridgeReady` + `audioSession='playback'` + 静音 WAV 解锁并增强主压缩器音量 | 修复 iOS Safari/微信 `pointerdown` 解锁失效、静音拨片屏蔽与手机外放过轻问题 | `audio.js`, `main.js` |
+| 2026-12-31 | 体感与摄像头悬浮窗分离「隐藏 `×`（后台继续运行）」与「底部独立停止按钮」，摄像头新增 43% 虚线起抛线与手持防抖过滤 | 解决手机画布遮挡与摄像头无触发可视化引导导致的难上手问题 | `cameraTracker.js`, `index.html`, `styles.css`, `main.js` |

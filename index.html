@@ -55,12 +55,14 @@
 
         <button id="modeCameraBtn" class="pill-btn" type="button" data-mode="camera">
           <span class="btn-ico" aria-hidden="true">📷</span>
-          <span>摄像头追球</span>
+          <span id="cameraModeLabel">摄像头追球</span>
+          <span class="live-dot" aria-hidden="true"></span>
         </button>
 
         <button id="modeMotionBtn" class="pill-btn" type="button" data-mode="motion">
           <span class="btn-ico" aria-hidden="true">📱</span>
-          <span>体感甩抛</span>
+          <span id="motionModeLabel">体感甩抛</span>
+          <span class="live-dot" aria-hidden="true"></span>
         </button>
 
         <button id="coplayBtn" class="pill-btn" type="button">
@@ -121,35 +123,39 @@
           <!-- 顶部轻吐司提示（模式反馈/权限提示） -->
           <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
 
-          <!-- 摄像头追球悬浮小窗 -->
+          <!-- 摄像头追球悬浮小窗（点 × 隐藏窗体、后台保持追球；底部按钮可彻底关闭） -->
           <aside id="cameraHud" class="floating-hud camera-hud is-hidden" aria-label="摄像头追球控制台">
             <div class="hud-header">
               <span class="hud-title">📷 摄像头追球</span>
               <div class="hud-actions">
                 <button id="camFlipBtn" class="hud-mini-btn" type="button" title="切换前后摄像头">切镜头</button>
-                <button id="camCloseBtn" class="hud-mini-btn" type="button" aria-label="关闭摄像头">×</button>
+                <button id="camCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏预览窗，保持后台追球" aria-label="隐藏预览窗">×</button>
               </div>
             </div>
             <div id="camPreviewWrap" class="cam-preview-wrap" title="点画面取色">
               <video id="camVideo" autoplay playsinline muted></video>
-              <canvas id="camOverlay" width="200" height="150"></canvas>
-              <span class="cam-tap-tip">点画面可取球色</span>
+              <canvas id="camOverlay" width="260" height="195"></canvas>
+              <span id="camTapTip" class="cam-tap-tip">挥手过线即抛 · 点画面可锁定实体球色</span>
+            </div>
+            <div class="motion-meter-track">
+              <div id="camMeterFill" class="motion-meter-fill"></div>
             </div>
             <div class="hud-mode-row">
-              <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">追动态</button>
+              <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">👋 挥手/追动态</button>
               <button id="camModeColorBtn" class="hud-seg-btn" type="button">
                 <span id="camColorSwatch" class="tiny-dot"></span>
-                追球色
+                点球追色
               </button>
             </div>
-            <p id="camStatusText" class="hud-note">准备启动摄像头…</p>
+            <p id="camStatusText" class="hud-note">准备启动摄像头…点右上角 × 可藏起此窗不挡画布</p>
+            <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
           </aside>
 
-          <!-- 手机体感甩抛悬浮条 -->
+          <!-- 手机体感甩抛悬浮条（点 × 隐藏设置框、画布零遮挡继续甩抛） -->
           <aside id="motionHud" class="floating-hud motion-hud is-hidden" aria-label="体感甩抛控制台">
             <div class="hud-header">
-              <span class="hud-title">📱 体感甩抛</span>
-              <button id="motionCloseBtn" class="hud-mini-btn" type="button" aria-label="关闭体感">×</button>
+              <span class="hud-title">📱 体感甩抛设置</span>
+              <button id="motionCloseBtn" class="hud-mini-btn hud-hide-btn" type="button" title="隐藏设置框，画布零遮挡继续体感" aria-label="隐藏设置框">×</button>
             </div>
             <div class="motion-meter-track">
               <div id="motionMeterFill" class="motion-meter-fill"></div>
@@ -159,7 +165,8 @@
               <button class="hud-seg-btn motion-sens-btn is-active" data-sens="medium" type="button">标准</button>
               <button class="hud-seg-btn motion-sens-btn" data-sens="high" type="button">灵敏</button>
             </div>
-            <p id="motionStatusText" class="hud-note">握紧手机向上甩动即可抛印</p>
+            <p id="motionStatusText" class="hud-note">选好灵敏度后点右上角 × 关掉此框，画布不遮挡照样可甩抛</p>
+            <button id="motionStopBtn" class="hud-stop-btn" type="button">停止体感 · 切回触屏</button>
           </aside>
         </div>
 

@@ -12,6 +12,7 @@ import {
 } from '../src/js/palette.js';
 import { OvertossEngine } from '../src/js/engine.js';
 import { ArchiveStore } from '../src/js/archive.js';
+import { evaluateCameraTrigger, LAUNCH_LINE_Y } from '../src/js/inputs/cameraTracker.js';
 import { buildStandalone } from '../scripts/build-standalone.mjs';
 
 test('6 支情绪剑玉与全部 15 组两两叠印配方对称完备', () => {
@@ -151,4 +152,61 @@ test('单文件打包产物零外链且内联脚本通过语法检查', () => {
   const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch, 'Inline script block must exist');
   assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: path.basename(outputFile) }));
+});
+
+test('摄像头追球「过线即发」与「快速上抛脉冲」触发判定准确且遵守冷却', () => {
+  // 1. 从起抛线下方向上越过起抛线 -> 准确触发 cross-line
+  const crossed = evaluateCameraTrigger({
+    prevY: LAUNCH_LINE_Y + 0.08,
+    currY: LAUNCH_LINE_Y - 0.03,
+    vy: -0.65,
+    wasBelowLine: true,
+    belowAgeMs: 220,
+    risingFrames: 1,
+    peakVy: -0.65,
+    cooldownPassed: true
+  });
+  assert.equal(crossed.fired, true);
+  assert.equal(crossed.reason, 'cross-line');
+  assert.ok(crossed.energy >= 0.45 && crossed.energy <= 1);
+
+  // 2. 冷却期内禁止重复误触发
+  const blocked = evaluateCameraTrigger({
+    prevY: LAUNCH_LINE_Y + 0.08,
+    currY: LAUNCH_LINE_Y - 0.03,
+    vy: -0.9,
+    wasBelowLine: true,
+    belowAgeMs: 120,
+    risingFrames: 3,
+    peakVy: -1.1,
+    cooldownPassed: false
+  });
+  assert.equal(blocked.fired, false);
+
+  // 3. 向下回落动作不触发
+  const falling = evaluateCameraTrigger({
+    prevY: LAUNCH_LINE_Y - 0.04,
+    currY: LAUNCH_LINE_Y + 0.06,
+    vy: 0.72,
+    wasBelowLine: true,
+    belowAgeMs: 300,
+    risingFrames: 0,
+    peakVy: 0,
+    cooldownPassed: true
+  });
+  assert.equal(falling.fired, false);
+
+  // 4. 在画面上部做快速上抛脉冲并在顶点减速 -> 触发 fast-impulse
+  const impulse = evaluateCameraTrigger({
+    prevY: 0.28,
+    currY: 0.24,
+    vy: -0.2,
+    wasBelowLine: false,
+    belowAgeMs: 9999,
+    risingFrames: 3,
+    peakVy: -1.1,
+    cooldownPassed: true
+  });
+  assert.equal(impulse.fired, true);
+  assert.equal(impulse.reason, 'fast-impulse');
 });
