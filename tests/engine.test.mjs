@@ -14,8 +14,9 @@ import { OvertossEngine, mapForceToCanvasTarget, mapPlanarFlickToGridTarget } fr
 import { ArchiveStore } from '../src/js/archive.js';
 import {
   computeCameraFlickTarget,
-  evaluateCameraFlick,
-  LAUNCH_LINE_Y
+  extractHandFocusPoint,
+  LAUNCH_LINE_Y,
+  stepStrictLineLauncher
 } from '../src/js/inputs/cameraTracker.js';
 import {
   SENSITIVITY_THRESHOLDS,
@@ -164,72 +165,68 @@ test('单文件打包产物零外链且内联脚本通过语法检查', () => {
   assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: path.basename(outputFile) }));
 });
 
-test('摄像头聚焦后按「挥指方向 + 速度」精准判定全画布落点并遵守冷却', () => {
+test('AI 21 点手部关键点提取与严格「一越线发一球」彻底杜绝上方连发误触', () => {
   assert.equal(LAUNCH_LINE_Y, 0.80);
 
-  // 1. 从画面中下部轻轻向左上挥指（低速 + 低顶点）-> 落画布左下方
-  const gentleLeft = evaluateCameraFlick({
-    flick: {
-      startAt: 1000,
-      startX: 0.48,
-      startY: 0.82,
-      apexX: 0.36,
-      apexY: 0.70,
-      peakVx: -0.45,
-      peakVy: -0.35,
-      peakSpeed: 0.56,
-      peakAt: 1045
-    },
-    currY: 0.74,
-    vy: 0.16,
-    now: 1110,
-    cooldownPassed: true
-  });
-  assert.equal(gentleLeft.fired, true);
-  assert.ok(gentleLeft.aimX < 0.34, `Leftward flick should aim left, got aimX=${gentleLeft.aimX}`);
-  assert.ok(gentleLeft.forceNorm < 0.22, `Slow gentle flick should land near bottom, got forceNorm=${gentleLeft.forceNorm}`);
+  // 1. 21 点骨架提取：指尖取 #8，拳头取掌心核心，无手返回 null（绝不误追人脸/鼻子）
+  const fakeHand = Array.from({ length: 21 }, (_, idx) => ({
+    x: idx === 8 ? 0.2 : 0.4,
+    y: idx === 8 ? 0.3 : 0.6,
+    z: 0
+  }));
+  const tip = extractHandFocusPoint(fakeHand, 'fingertip', true);
+  assert.ok(Math.abs(tip.nx - 0.8) < 1e-6 && Math.abs(tip.ny - 0.3) < 1e-6);
+  const fist = extractHandFocusPoint(fakeHand, 'fist', false);
+  assert.ok(Math.abs(fist.nx - 0.4) < 1e-6 && Math.abs(fist.ny - 0.6) < 1e-6);
+  assert.equal(extractHandFocusPoint([], 'fingertip', true), null);
 
-  // 2. 向右上高速有力挥指 -> 落画布右上方
-  const fastRight = evaluateCameraFlick({
-    flick: {
-      startAt: 2000,
-      startX: 0.52,
-      startY: 0.82,
-      apexX: 0.74,
-      apexY: 0.14,
-      peakVx: 2.2,
-      peakVy: -2.1,
-      peakSpeed: 3.04,
-      peakAt: 2060
-    },
-    currY: 0.14,
-    vy: -0.3,
-    now: 2140,
-    cooldownPassed: true
-  });
-  assert.equal(fastRight.fired, true);
-  assert.ok(fastRight.aimX > 0.70, `Rightward flick should aim right, got aimX=${fastRight.aimX}`);
-  assert.ok(fastRight.forceNorm > 0.88, `Fast upward flick should land near top, got forceNorm=${fastRight.forceNorm}`);
+  // 2. 手一直在虚线上方（0.55 -> 0.25）晃动，未从底部 1/5 虚线下方上膛 -> 绝不误发球！
+  let st = { armed: false, cooldownUntil: 0, flick: null, lostFrames: 0 };
+  let res = stepStrictLineLauncher(st, { nx: 0.5, ny: 0.55, prevX: null, prevY: null, dt: 0.03, now: 100 });
+  st = res.state;
+  assert.equal(st.armed, false);
+  res = stepStrictLineLauncher(st, { nx: 0.45, ny: 0.35, prevX: 0.5, prevY: 0.55, dt: 0.05, now: 150 });
+  st = res.state;
+  assert.equal(res.fired, null);
+  assert.equal(st.flick, null, 'Waving above dashed line without arming below 80% must NEVER fire');
 
-  // 3. 冷却期内屏蔽触发
-  const blocked = evaluateCameraFlick({
-    flick: {
-      startAt: 3000,
-      startX: 0.5,
-      startY: 0.82,
-      apexX: 0.5,
-      apexY: 0.40,
-      peakVx: 0,
-      peakVy: -1.4,
-      peakSpeed: 1.4,
-      peakAt: 3050
-    },
-    currY: 0.46,
-    vy: 0.25,
-    now: 3120,
-    cooldownPassed: false
-  });
-  assert.equal(blocked.fired, false);
+  // 3. 手放回虚线下方（0.86）-> 上膛 armed = true；随后向左上轻挥过线 -> 精准发射 1 球并立刻解除上膛！
+  res = stepStrictLineLauncher(st, { nx: 0.5, ny: 0.86, prevX: 0.45, prevY: 0.72, dt: 0.04, now: 300 });
+  st = res.state;
+  assert.equal(st.armed, true);
+
+  res = stepStrictLineLauncher(st, { nx: 0.44, ny: 0.76, prevX: 0.5, prevY: 0.86, dt: 0.05, now: 350 });
+  st = res.state;
+  assert.equal(st.armed, false, 'Must disarm immediately upon starting flick');
+  assert.ok(st.flick !== null);
+
+  // 继续轻微上移到 0.71 再回落 0.75 -> 触发发射第 1 球（左下方）
+  res = stepStrictLineLauncher(st, { nx: 0.41, ny: 0.71, prevX: 0.44, prevY: 0.76, dt: 0.05, now: 400 });
+  st = res.state;
+  res = stepStrictLineLauncher(st, { nx: 0.40, ny: 0.75, prevX: 0.41, prevY: 0.71, dt: 0.05, now: 450 });
+  st = res.state;
+  assert.ok(res.fired, 'Crossing upward from below 80% must fire exactly 1 ball');
+  assert.ok(res.fired.aimX < 0.42, `Left flick aimX=${res.fired.aimX}`);
+  assert.equal(st.armed, false);
+
+  // 4. 冷却结束后手仍停在虚线上方剧烈上挥（0.60 -> 0.20）-> 未落回底线，绝不连发第 2 球！
+  res = stepStrictLineLauncher(st, { nx: 0.5, ny: 0.60, prevX: 0.40, prevY: 0.70, dt: 0.04, now: 1200 });
+  st = res.state;
+  res = stepStrictLineLauncher(st, { nx: 0.7, ny: 0.20, prevX: 0.5, prevY: 0.60, dt: 0.05, now: 1250 });
+  st = res.state;
+  assert.equal(res.fired, null);
+  assert.equal(st.flick, null, 'Must NOT autofire again until returning below 80% line');
+
+  // 5. 手落回 80% 虚线下方（0.85）重新上膛 -> 向右上高速挥过线 -> 发射第 2 球到右上方！
+  res = stepStrictLineLauncher(st, { nx: 0.52, ny: 0.85, prevX: 0.6, prevY: 0.70, dt: 0.05, now: 1400 });
+  st = res.state;
+  assert.equal(st.armed, true);
+  res = stepStrictLineLauncher(st, { nx: 0.64, ny: 0.72, prevX: 0.52, prevY: 0.85, dt: 0.05, now: 1450 });
+  st = res.state;
+  res = stepStrictLineLauncher(st, { nx: 0.78, ny: 0.08, prevX: 0.64, prevY: 0.72, dt: 0.08, now: 1530 });
+  st = res.state;
+  assert.ok(res.fired, 'Second clean crossing after re-arming must fire');
+  assert.ok(res.fired.aimX > 0.68 && res.fired.forceNorm > 0.85);
 });
 
 test('瞬发平面甩抛 1~9 九宫格全区域落点与摄像头速度全高映射精准', () => {

@@ -188,11 +188,11 @@
       </div>
     </div>
 
-    <div id="camPreviewWrap" class="cam-preview-wrap" title="点画面直接聚焦目标 · 小窗时按住拖动或轻点展开">
+    <div id="camPreviewWrap" class="cam-preview-wrap" title="球体模式点画面聚焦 · 小窗时按住拖动或轻点展开">
       <video id="camVideo" autoplay playsinline muted></video>
       <canvas id="camOverlay" width="260" height="195"></canvas>
-      <!-- 仅在未聚焦准备态显示极简提示，聚焦后自动隐藏让镜头只剩虚线和焦点 -->
-      <span id="camTapTip" class="cam-tap-tip">对准圆圈点聚焦 · 或直接点目标</span>
+      <!-- 仅在球体未聚焦态显示极简提示，AI 指尖/拳头与已聚焦态彻底清空文字 -->
+      <span id="camTapTip" class="cam-tap-tip">把彩色球对准圆圈点聚焦 · 或直接点球</span>
       <!-- 迷你小窗专属浮层关闭钮 -->
       <button id="camMiniHideBtn" class="pip-mini-close" type="button" aria-label="隐藏小窗">×</button>
     </div>
@@ -203,8 +203,8 @@
         <button class="hud-seg-btn cam-target-btn" data-target="fist" type="button">✊ 拳头</button>
         <button class="hud-seg-btn cam-target-btn" data-target="ball" type="button">🔴 球体</button>
       </div>
-      <button id="camFocusBtn" class="hud-focus-btn" type="button">🎯 聚焦锁定目标</button>
-      <p id="camStatusText" class="hud-note">伸出食指比「一」对准圆圈，点聚焦或直接点指尖</p>
+      <button id="camFocusBtn" class="hud-focus-btn is-hidden" type="button">🎯 聚焦锁定球体</button>
+      <p id="camStatusText" class="hud-note">正在准备 AI 手部识别…</p>
       <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
     </div>
   </aside>

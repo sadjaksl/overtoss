@@ -187,11 +187,14 @@ class OvertossApp {
         this.dom.camStatusText.textContent = msg;
         if (isErr) this.showToast(msg, 3200);
       },
-      onFocusChange: (focused) => {
-        this.dom.cameraHud.classList.toggle('is-focused', Boolean(focused));
+      onStateChange: ({ isAiMode, ballFocused }) => {
+        // AI 指尖/拳头模式，或球体已聚焦时：镜头画面彻底极简，只保留单条虚线与聚焦点
+        const cleanLens = isAiMode || ballFocused;
+        this.dom.cameraHud.classList.toggle('is-clean-lens', cleanLens);
         if (this.dom.camFocusBtn) {
-          this.dom.camFocusBtn.classList.toggle('is-locked', Boolean(focused));
-          this.dom.camFocusBtn.textContent = focused ? '🎯 重新聚焦' : '🎯 聚焦锁定目标';
+          this.dom.camFocusBtn.classList.toggle('is-hidden', isAiMode);
+          this.dom.camFocusBtn.classList.toggle('is-locked', Boolean(ballFocused));
+          this.dom.camFocusBtn.textContent = ballFocused ? '🎯 重新聚焦球体' : '🎯 聚焦锁定球体';
         }
       }
     });
@@ -498,41 +501,38 @@ class OvertossApp {
     this.dom.cameraHud.querySelectorAll('.cam-target-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.target;
-        this.cameraTracker.setTargetType(target);
         this.dom.cameraHud.querySelectorAll('.cam-target-btn').forEach((b) => {
           b.classList.toggle('is-active', b === btn);
         });
-        // 切换目标形态时如果之前已锁定其他形态，温和退回对焦圈方便 1 秒重锁
-        if (this.cameraTracker.isFocused) {
-          this.cameraTracker.resetFocus();
-        }
+        this.cameraTracker.setTargetType(target);
       });
     });
 
     if (this.dom.camFocusBtn) {
       this.dom.camFocusBtn.addEventListener('click', () => {
-        if (this.cameraTracker.isFocused) {
-          this.cameraTracker.resetFocus();
-          this.showToast('已重置对焦框，请对准指尖/拳头/球体重新聚焦', 1800);
+        if (this.cameraTracker.ballFocused) {
+          this.cameraTracker.resetBallFocus();
+          this.showToast('已重置对焦圈，请对准彩色球体重新聚焦', 1800);
         } else {
-          const hex = this.cameraTracker.focusAt(0.5, 0.48);
+          const hex = this.cameraTracker.focusBallAt(0.5, 0.48);
           if (hex) {
-            this.showToast('聚焦成功！镜头已精简为纯虚线与焦点，挥动即可落印', 2000);
+            this.showToast('球体聚焦成功！放到虚线下方上膛，往上抛过线发 1 球', 2000);
           }
         }
       });
     }
 
     this.dom.camPreviewWrap.addEventListener('click', (e) => {
-      // 迷你小窗形态下由拖拽手势负责「轻点展开」，展开态点击画面可直接聚焦该位置目标
+      // 迷你小窗形态下由拖拽手势负责「轻点展开」；仅球体模式展开态点画面直接锁定该球颜色
       if (this.cameraHudMini) return;
       if (e.target.closest('button')) return;
+      if (this.cameraTracker.targetType !== 'ball') return;
       const rect = this.dom.camPreviewWrap.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width;
       const ny = (e.clientY - rect.top) / rect.height;
-      const locked = this.cameraTracker.focusAt(nx, ny);
+      const locked = this.cameraTracker.focusBallAt(nx, ny);
       if (locked) {
-        this.showToast('已聚焦该目标点，越过底部虚线挥动即可抛印', 1800);
+        this.showToast('球体已锁定！放底线下方上膛，抛过虚线发 1 球', 1800);
       }
     });
     this._bindCameraPipDrag();
@@ -950,8 +950,8 @@ class OvertossApp {
     if (this.dom.gestureIcon && this.dom.gestureTitle && this.dom.gestureSub) {
       if (isCamera) {
         this.dom.gestureIcon.textContent = '📷';
-        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 先聚焦指尖、拳头或球体';
-        this.dom.gestureSub.textContent = '聚焦后越过底部虚线，按挥动方向与速度决定画布落点';
+        this.dom.gestureTitle.textContent = 'AI 手部追球已启用 · 先把手放到底部虚线下方';
+        this.dom.gestureSub.textContent = '往上挥过虚线发 1 球（方向定左右、速度定高低），回落再上膛';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
         this.dom.gestureTitle.textContent = '瞬发体感已启用 · ↖左甩 / ↑内扣居中 / ↗右甩';

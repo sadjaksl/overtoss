@@ -638,8 +638,8 @@ button {
   border: 1px solid rgba(51, 60, 77, 0.22);
 }
 
-/* 聚焦锁定后彻底隐藏镜头内文字提示，只保留画面、虚线与聚焦点 */
-.camera-hud.is-focused .cam-tap-tip {
+/* AI 模式或球体聚焦后彻底隐藏镜头内文字提示，只保留画面、虚线与聚焦点 */
+.camera-hud.is-clean-lens .cam-tap-tip {
   display: none;
 }
 
@@ -1566,11 +1566,11 @@ button {
       </div>
     </div>
 
-    <div id="camPreviewWrap" class="cam-preview-wrap" title="点画面直接聚焦目标 · 小窗时按住拖动或轻点展开">
+    <div id="camPreviewWrap" class="cam-preview-wrap" title="球体模式点画面聚焦 · 小窗时按住拖动或轻点展开">
       <video id="camVideo" autoplay playsinline muted></video>
       <canvas id="camOverlay" width="260" height="195"></canvas>
-      <!-- 仅在未聚焦准备态显示极简提示，聚焦后自动隐藏让镜头只剩虚线和焦点 -->
-      <span id="camTapTip" class="cam-tap-tip">对准圆圈点聚焦 · 或直接点目标</span>
+      <!-- 仅在球体未聚焦态显示极简提示，AI 指尖/拳头与已聚焦态彻底清空文字 -->
+      <span id="camTapTip" class="cam-tap-tip">把彩色球对准圆圈点聚焦 · 或直接点球</span>
       <!-- 迷你小窗专属浮层关闭钮 -->
       <button id="camMiniHideBtn" class="pip-mini-close" type="button" aria-label="隐藏小窗">×</button>
     </div>
@@ -1581,8 +1581,8 @@ button {
         <button class="hud-seg-btn cam-target-btn" data-target="fist" type="button">✊ 拳头</button>
         <button class="hud-seg-btn cam-target-btn" data-target="ball" type="button">🔴 球体</button>
       </div>
-      <button id="camFocusBtn" class="hud-focus-btn" type="button">🎯 聚焦锁定目标</button>
-      <p id="camStatusText" class="hud-note">伸出食指比「一」对准圆圈，点聚焦或直接点指尖</p>
+      <button id="camFocusBtn" class="hud-focus-btn is-hidden" type="button">🎯 聚焦锁定球体</button>
+      <p id="camStatusText" class="hud-note">正在准备 AI 手部识别…</p>
       <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
     </div>
   </aside>
@@ -3366,13 +3366,66 @@ class SoundEngine {
 
 /* ---- src/js/inputs/cameraTracker.js ---- */
 /**
- * 叠抛 OVERTOSS — 聚焦式极简摄像头追球/指尖/拳头引擎
- * 流程：
- * 1) 聚焦阶段（calibrating）：选择「指尖（比一） / 拳头 / 球体」，对准圆框点聚焦或直接点画面目标锁定颜色与初始焦点
- * 2) 游玩阶段（locked）：镜头内极简呈现——仅保留下端 1/5（80%）一条干净虚线与清晰的聚焦追踪点，无文字遮挡
- * 3) 落点物理：焦点越过底部虚线后，捕获挥指/挥球的方向矢量 (vx, vy) 与速度峰值，由方向决定左右、由速度与高度决定上中下
+ * 叠抛 OVERTOSS — 21 点 AI 手部骨架 + 实体球追色摄像头引擎
+ * 核心升级：
+ * 1) 「☝️ 指尖（比一）」与「✊ 拳头」接入自托管 MediaPipe HandLandmarker 21 点手部骨架识别：
+ *    - 指尖死锁 Landmark #8（食指尖），拳头死锁掌心/指节核心（#9/#5/#13/#0）
+ *    - 100% 只认人手，彻底杜绝把鼻子、人脸或墙面误认成焦点！手离开画面焦点立刻消失
+ * 2) 「🔴 球体」采用严格高饱和 HSV 追色（点画面球体或对准圆圈聚焦）
+ * 3) 严格「一越线发一球」：焦点必须先落到底部 1/5（80%）虚线下方上膛，往上挥过虚线才发射 1 球；
+ *    发完立即锁止，上方怎么晃动都不连发，落回底线下方才再次上膛；镜头内仅保留单条虚线与聚焦点
  */
 const LAUNCH_LINE_Y = 0.80; // 镜头下端五分之一（80% 处）单条简洁虚线
+
+const MEDIAPIPE_REMOTE_FALLBACK = 'https://sadjaksl.github.io/overtoss/vendor/mediapipe/';
+let sharedHandLandmarkerPromise = null;
+
+function resolveMediaPipeBaseUrl() {
+  if (typeof window === 'undefined') return null;
+  if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    return new URL('./vendor/mediapipe/', window.location.href).href;
+  }
+  return MEDIAPIPE_REMOTE_FALLBACK;
+}
+
+async function loadSharedHandLandmarker() {
+  if (sharedHandLandmarkerPromise) return sharedHandLandmarkerPromise;
+
+  sharedHandLandmarkerPromise = (async () => {
+    const baseUrl = resolveMediaPipeBaseUrl();
+    if (!baseUrl) throw new Error('非浏览器环境无法加载手部骨架模型');
+
+    const vision = await import(/* @vite-ignore */ `${baseUrl}vision_bundle.mjs`);
+    const fileset = await vision.FilesetResolver.forVisionTasks(`${baseUrl}wasm`);
+    const modelAssetPath = `${baseUrl}hand_landmarker.task`;
+
+    const baseOpts = {
+      runningMode: 'VIDEO',
+      numHands: 1,
+      minHandDetectionConfidence: 0.45,
+      minHandPresenceConfidence: 0.45,
+      minTrackingConfidence: 0.45
+    };
+
+    try {
+      return await vision.HandLandmarker.createFromOptions(fileset, {
+        ...baseOpts,
+        baseOptions: { modelAssetPath, delegate: 'GPU' }
+      });
+    } catch {
+      // 部分老旧手机微信 WebView 不支持 WebGL GPU Delegate，自动无缝降级为 CPU WASM
+      return await vision.HandLandmarker.createFromOptions(fileset, {
+        ...baseOpts,
+        baseOptions: { modelAssetPath, delegate: 'CPU' }
+      });
+    }
+  })().catch((err) => {
+    sharedHandLandmarkerPromise = null;
+    throw err;
+  });
+
+  return sharedHandLandmarkerPromise;
+}
 
 function rgbToHsv(r, g, b) {
   const rn = r / 255;
@@ -3398,8 +3451,33 @@ function hueDiff(h1, h2) {
 }
 
 /**
- * 将镜头内焦点高度 apexY (0.08 ~ 0.78) 归一化为 [0, 1]
+ * 从 21 点 MediaPipe 手部骨架中提取焦点坐标：
+ * - fingertip: Landmark #8（食指指尖）
+ * - fist: 掌心/指节核心加权中心（#9 / #5 / #13 / #0）
  */
+function extractHandFocusPoint(landmarks, targetType = 'fingertip', mirror = true) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return null;
+
+  let rawX = 0.5;
+  let rawY = 0.5;
+  if (targetType === 'fist') {
+    const p0 = landmarks[0];
+    const p5 = landmarks[5];
+    const p9 = landmarks[9];
+    const p13 = landmarks[13];
+    rawX = p9.x * 0.42 + p5.x * 0.24 + p13.x * 0.24 + p0.x * 0.10;
+    rawY = p9.y * 0.42 + p5.y * 0.24 + p13.y * 0.24 + p0.y * 0.10;
+  } else {
+    const tip = landmarks[8];
+    rawX = tip.x;
+    rawY = tip.y;
+  }
+
+  return {
+    nx: Math.max(0.02, Math.min(0.98, mirror ? 1 - rawX : rawX)),
+    ny: Math.max(0.02, Math.min(0.98, rawY))
+  };
+}
 function mapApexYToForceNorm(apexY) {
   if (!Number.isFinite(apexY)) return 0.5;
   const topBound = 0.08;
@@ -3409,29 +3487,28 @@ function mapApexYToForceNorm(apexY) {
 }
 
 /**
- * 根据挥指/挥球的方向矢量 (flickVx, flickVy)、速度峰值 peakSpeed、最高点 apexY 以及起挥横向位置 startX，
- * 计算全画布归一化目标 (aimX ∈ [0, 1], forceNorm ∈ [0, 1])：
- * - 方向决定左右：向左挥 (vx < 0) 落左侧、直上挥 (vx ≈ 0) 落居中、向右挥 (vx > 0) 落右侧（轻度融合起点位置防错位）
- * - 速度决定高低：轻慢抬指落画布下方、中速挥动落中央、快速有力挥指直达顶部
+ * 根据挥指/挥拳/抛球的方向矢量 (flickVx, flickVy)、速度峰值 peakSpeed、到达高度 apexY 与起挥点 startX，
+ * 映射全画布目标 (aimX ∈ [0, 1], forceNorm ∈ [0, 1])
  */
 function computeCameraFlickTarget({
   flickVx = 0,
   flickVy = -0.8,
   peakSpeed = 0.8,
   startX = 0.5,
+  apexX = null,
   apexY = 0.45
 }) {
   const upMag = Math.max(0.18, Math.abs(Math.min(0, flickVy)));
   const vecNorm = Math.max(0.22, Math.hypot(flickVx, upMag));
-  // 水平挥动方向比 [-1, 1]（左负右正）
-  const dirRatioX = Math.max(-1, Math.min(1, flickVx / (vecNorm * 0.82)));
-  const dirAimX = Math.max(0, Math.min(1, 0.5 + dirRatioX * 0.52));
-  const posAimX = Math.max(0, Math.min(1, (startX - 0.10) / 0.80));
+  const dirRatioX = Math.max(-1, Math.min(1, flickVx / (vecNorm * 0.76)));
+  const dirAimX = Math.max(0, Math.min(1, 0.5 + dirRatioX * 0.54));
+  const endX = Number.isFinite(apexX) ? apexX : startX;
+  const posAimX = Math.max(0, Math.min(1, (endX - 0.10) / 0.80));
 
-  // 挥动方向占 72% 主导权，起点位置占 28% 自然锚定，挥指指哪打哪
-  const aimX = Math.max(0, Math.min(1, dirAimX * 0.72 + posAimX * 0.28));
+  // 挥动方向角占 55% + 焦点实际挥达横坐标占 45%，短挥看方向、长挥指哪打哪
+  const aimX = Math.max(0, Math.min(1, dirAimX * 0.55 + posAimX * 0.45));
 
-  // 速度主导纵向高度（轻缓 ~0.35 -> 底部；中速 ~1.5 -> 中央；疾挥 >= 2.9 -> 顶部），适度参考到达高度
+  // 速度（轻缓 ~0.35 落底部 -> 疾挥 >= 2.85 冲顶部）+ 到达高度联合决定纵坐标
   const safeSpeed = Number.isFinite(peakSpeed) ? peakSpeed : Math.hypot(flickVx, flickVy);
   const speedNorm = Math.max(0, Math.min(1, (safeSpeed - 0.26) / 2.65));
   const heightNorm = mapApexYToForceNorm(apexY);
@@ -3445,69 +3522,155 @@ function computeCameraFlickTarget({
 }
 
 /**
- * 纯函数挥动完成判定器（供实时循环与 Node 单元测试共用）
+ * 纯函数：严格「一越线发一球」状态机单步推进（供实时循环与 Node 单元测试共用）
+ * - 只有焦点进入底部 1/5（>= 0.785）待机区且过了冷却期才会 armed = true
+ * - 处于 armed 时向上越过 0.80 线才会开启一次 flick，同时立刻 armed = false（绝不连发！）
+ * - 手在虚线上方怎么晃动、停留都不会触发第二球，必须落回底线下方才重新上膛
  */
-function evaluateCameraFlick({
-  flick,
-  currY,
-  vy,
-  now,
-  cooldownPassed
-}) {
-  if (!cooldownPassed || !flick) {
-    return { fired: false, aimX: 0.5, forceNorm: 0, energy: 0, reason: null };
-  }
-
-  const climb = flick.startY - flick.apexY;
-  const elapsed = now - flick.startAt;
-  const sincePeak = now - flick.peakAt;
-
-  // 至少有明确的向上起挥幅度才发射，避免微小抖动误触发
-  if (climb < 0.03 && flick.peakSpeed < 0.35) {
-    return { fired: false, aimX: 0.5, forceNorm: 0, energy: 0, reason: null };
-  }
-
-  let reason = null;
-  if (flick.apexY <= 0.09) {
-    reason = 'top-edge';
-  } else if (elapsed >= 75 && (vy > 0.08 || currY > flick.apexY + 0.03)) {
-    reason = 'flick-turn';
-  } else if (elapsed >= 95 && sincePeak >= 70 && Math.abs(vy) < flick.peakSpeed * 0.42) {
-    reason = 'flick-peak-done';
-  } else if (elapsed >= 260) {
-    reason = 'flick-window';
-  }
-
-  if (!reason) {
-    return { fired: false, aimX: 0.5, forceNorm: 0, energy: 0, reason: null };
-  }
-
-  const mapped = computeCameraFlickTarget({
-    flickVx: flick.peakVx,
-    flickVy: flick.peakVy,
-    peakSpeed: flick.peakSpeed,
-    startX: flick.startX,
-    apexY: flick.apexY
-  });
-
-  return {
-    fired: true,
-    aimX: mapped.aimX,
-    forceNorm: mapped.forceNorm,
-    energy: mapped.energy,
-    apexX: flick.apexX,
-    apexY: flick.apexY,
-    reason
+function stepStrictLineLauncher(state, { nx, ny, prevX, prevY, dt, now, lost = false }) {
+  const next = {
+    armed: Boolean(state.armed),
+    cooldownUntil: state.cooldownUntil || 0,
+    flick: state.flick ? { ...state.flick } : null,
+    lostFrames: state.lostFrames || 0
   };
+
+  const cooldownPassed = now >= next.cooldownUntil;
+
+  // 目标短暂移出镜头：若正在一次已越线的挥动中，则按已捕获的方向速度发射收尾；否则清空不误触发
+  if (lost || nx == null || ny == null) {
+    next.lostFrames += 1;
+    if (next.flick && next.lostFrames >= 2 && cooldownPassed) {
+      const mapped = computeCameraFlickTarget({
+        flickVx: next.flick.peakVx,
+        flickVy: next.flick.peakVy,
+        peakSpeed: next.flick.peakSpeed,
+        startX: next.flick.startX,
+        apexX: next.flick.apexX,
+        apexY: next.flick.apexY
+      });
+      const firedPayload = {
+        ...mapped,
+        apexX: next.flick.apexX,
+        apexY: next.flick.apexY,
+        reason: 'exit-top'
+      };
+      next.flick = null;
+      next.armed = false;
+      next.cooldownUntil = now + 450;
+      return { state: next, fired: firedPayload };
+    }
+    if (next.lostFrames >= 5) {
+      next.flick = null;
+      next.armed = false;
+    }
+    return { state: next, fired: null };
+  }
+
+  next.lostFrames = 0;
+
+  // 首帧出现（没有 prevY）
+  if (prevX == null || prevY == null) {
+    if (ny >= LAUNCH_LINE_Y - 0.015 && cooldownPassed) {
+      next.armed = true;
+    }
+    return { state: next, fired: null };
+  }
+
+  const safeDt = Math.max(0.016, Math.min(0.1, dt || 0.033));
+  const vx = (nx - prevX) / safeDt;
+  const vy = (ny - prevY) / safeDt; // 向上为负
+  const speed = Math.hypot(vx, vy);
+
+  // 1. 正在一次已越线挥动捕获窗内：只累积向上推力半波，到达峰值/转向/触顶/满窗即发射 1 球并锁止
+  if (next.flick) {
+    const f = next.flick;
+    if (ny < f.apexY) {
+      f.apexY = ny;
+      f.apexX = nx;
+    }
+    if (vy < -0.05 && speed >= f.peakSpeed * 0.86) {
+      if (speed > f.peakSpeed) {
+        f.peakSpeed = speed;
+        f.peakAt = now;
+      }
+      f.peakVx = f.peakVx * 0.45 + vx * 0.55;
+      f.peakVy = Math.min(f.peakVy, vy);
+    }
+
+    const elapsed = now - f.startAt;
+    const sincePeak = now - f.peakAt;
+    let reason = null;
+    if (f.apexY <= 0.09) {
+      reason = 'top-edge';
+    } else if (elapsed >= 70 && (vy > 0.06 || ny > f.apexY + 0.03)) {
+      reason = 'flick-turn';
+    } else if (elapsed >= 90 && sincePeak >= 65 && Math.abs(vy) < f.peakSpeed * 0.45) {
+      reason = 'flick-peak-done';
+    } else if (elapsed >= 240) {
+      reason = 'flick-window';
+    }
+
+    if (reason) {
+      const mapped = computeCameraFlickTarget({
+        flickVx: f.peakVx,
+        flickVy: f.peakVy,
+        peakSpeed: f.peakSpeed,
+        startX: f.startX,
+        apexX: f.apexX,
+        apexY: f.apexY
+      });
+      next.flick = null;
+      next.armed = false;
+      next.cooldownUntil = now + 450;
+      return {
+        state: next,
+        fired: {
+          ...mapped,
+          apexX: f.apexX,
+          apexY: f.apexY,
+          reason
+        }
+      };
+    }
+
+    return { state: next, fired: null };
+  }
+
+  // 2. 非挥动状态：只有落到底部 1/5 虚线下方（>= 0.785）且过了冷却，才允许上膛（armed = true）
+  if (ny >= LAUNCH_LINE_Y - 0.015) {
+    if (cooldownPassed) {
+      next.armed = true;
+    }
+    return { state: next, fired: null };
+  }
+
+  // 3. 只有已上膛（armed === true）且明确向上越过 80% 虚线，才开启本次挥动，并立刻解除上膛防止连发！
+  if (next.armed && cooldownPassed && ny < LAUNCH_LINE_Y && vy < -0.12) {
+    next.armed = false;
+    next.flick = {
+      startAt: now,
+      startX: prevX,
+      startY: Math.max(prevY, LAUNCH_LINE_Y),
+      apexX: nx,
+      apexY: ny,
+      peakVx: vx,
+      peakVy: vy,
+      peakSpeed: speed,
+      peakAt: now
+    };
+  }
+
+  return { state: next, fired: null };
 }
 class CameraTracker {
-  constructor({ videoEl, overlayCanvas, onToss, onStatus, onFocusChange }) {
+  constructor({ videoEl, overlayCanvas, onToss, onStatus, onStateChange }) {
     this.videoEl = videoEl;
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
     this.onToss = onToss || (() => {});
     this.onStatus = onStatus || (() => {});
-    this.onFocusChange = onFocusChange || (() => {});
+    this.onStateChange = onStateChange || (() => {});
 
     this.procW = 120;
     this.procH = 90;
@@ -3522,74 +3685,140 @@ class CameraTracker {
     this._sessionToken = 0;
     this.facingMode = 'user'; // 'user' | 'environment'
 
-    // 目标聚焦类型：'fingertip'（手指比一指尖）| 'fist'（拳头）| 'ball'（实体球体）
+    // 目标类型：'fingertip'（AI 食指尖）| 'fist'（AI 拳头）| 'ball'（实体高饱和球体）
     this.targetType = 'fingertip';
-    this.isFocused = false;
-    this.targetHsv = { h: 18, s: 0.32, v: 0.78 };
+    this.handLandmarker = null;
+    this.aiLoading = false;
+    this.aiError = null;
+    this._lastVideoTime = -1;
+    this._lastDetectTs = 0;
+
+    // 球体追色态
+    this.ballFocused = false;
+    this.targetHsv = { h: 14, s: 0.62, v: 0.90 };
     this.targetHex = '#F28E70';
 
-    this.prevGray = null;
+    // 追踪焦点与严格「一越线发一球」状态机
     this.focusX = null;
     this.focusY = null;
     this.lastFrameTime = 0;
-    this.risingFrames = 0;
-    this.cooldownUntil = 0;
-    this.lastBelowTime = 0;
-    this.wasBelowLine = false;
-    this.flick = null;
-    this.lostFrames = 0;
+    this.launchState = { armed: false, cooldownUntil: 0, flick: null, lostFrames: 0 };
     this.flashUntil = 0;
     this.focusPulseUntil = 0;
   }
 
-  setTargetType(type) {
-    if (type === 'fingertip' || type === 'fist' || type === 'ball') {
-      this.targetType = type;
-    }
-    this.flick = null;
-    this.risingFrames = 0;
-    const tipMap = {
-      fingertip: this.isFocused
-        ? '已聚焦指尖：越过底部虚线，按挥指方向和速度定落点'
-        : '伸出食指比「一」对准圆圈，点聚焦或直接点指尖',
-      fist: this.isFocused
-        ? '已聚焦拳头：越过底部虚线，按挥拳方向和速度定落点'
-        : '握拳对准画面圆圈，点聚焦或直接点拳头锁定',
-      ball: this.isFocused
-        ? '已聚焦球体：越过底部虚线，按抛球方向和速度定落点'
-        : '把剑玉球放进画面圆圈，点聚焦或直接点球体锁定'
-    };
-    this.onStatus(tipMap[this.targetType]);
+  isAiMode() {
+    return this.targetType === 'fingertip' || this.targetType === 'fist';
   }
 
-  /**
-   * 退出锁定态，回到聚焦准备圆圈
-   */
-  resetFocus() {
-    this.isFocused = false;
-    this.flick = null;
+  isTrackingReady() {
+    if (this.isAiMode()) return Boolean(this.handLandmarker);
+    return Boolean(this.ballFocused);
+  }
+
+  _emitState() {
+    this.onStateChange({
+      targetType: this.targetType,
+      isAiMode: this.isAiMode(),
+      aiLoading: this.aiLoading,
+      ready: this.isTrackingReady(),
+      ballFocused: this.ballFocused,
+      armed: this.launchState.armed
+    });
+  }
+
+  _resetLauncher() {
     this.focusX = null;
     this.focusY = null;
-    this.wasBelowLine = false;
-    this.risingFrames = 0;
-    this.lostFrames = 0;
-    this.onFocusChange(false, this.targetType);
-    this.setTargetType(this.targetType);
+    this.launchState = { armed: false, cooldownUntil: 0, flick: null, lostFrames: 0 };
+  }
+
+  async setTargetType(type) {
+    if (type !== 'fingertip' && type !== 'fist' && type !== 'ball') return;
+    this.targetType = type;
+    this._resetLauncher();
+    this._emitState();
+
+    if (this.isAiMode()) {
+      if (this.active) {
+        await this._ensureAiReady();
+      } else {
+        this._updateReadyStatus();
+      }
+    } else {
+      this._updateReadyStatus();
+    }
+  }
+
+  resetBallFocus() {
+    this.ballFocused = false;
+    this._resetLauncher();
+    this._emitState();
+    this._updateReadyStatus();
   }
 
   syncKendamaColor(colorId) {
     const k = KENDAMA_MAP[colorId];
-    if (!k || this.isFocused) return;
-    if (this.targetType === 'ball') {
-      this.targetHsv = { ...k.hsvTarget };
-      this.targetHex = k.hex;
+    if (!k || this.ballFocused) return;
+    this.targetHsv = { ...k.hsvTarget };
+    this.targetHex = k.hex;
+  }
+
+  _updateReadyStatus() {
+    if (this.isAiMode()) {
+      if (this.aiLoading) {
+        this.onStatus('正在加载 AI 手部骨架模型（首次约 3 秒，之后秒开）…');
+      } else if (this.aiError) {
+        this.onStatus('AI 模型加载失败，可切「🔴 球体」追色或检查网络后重试', true);
+      } else if (this.targetType === 'fingertip') {
+        this.onStatus('AI 指尖已就绪：食指先放底线下方上膛，往上挥过虚线发 1 球');
+      } else {
+        this.onStatus('AI 拳头已就绪：拳头先放底线下方上膛，往上挥过虚线发 1 球');
+      }
+    } else if (this.ballFocused) {
+      this.onStatus('球体已聚焦：球放底线下方上膛，向上抛过虚线发 1 球');
+    } else {
+      this.onStatus('把彩色剑玉球对准圆圈点「聚焦球体」，或直接点画面中的球');
+    }
+  }
+
+  async _ensureAiReady() {
+    if (this.handLandmarker) {
+      this.aiLoading = false;
+      this.aiError = null;
+      this._emitState();
+      this._updateReadyStatus();
+      return true;
+    }
+
+    const token = this._sessionToken;
+    this.aiLoading = true;
+    this.aiError = null;
+    this._emitState();
+    this._updateReadyStatus();
+
+    try {
+      const landmarker = await loadSharedHandLandmarker();
+      if (token !== this._sessionToken) return false;
+      this.handLandmarker = landmarker;
+      this.aiLoading = false;
+      this._emitState();
+      this._updateReadyStatus();
+      return true;
+    } catch (err) {
+      if (token !== this._sessionToken) return false;
+      this.aiLoading = false;
+      this.aiError = err;
+      this._emitState();
+      this._updateReadyStatus();
+      return false;
     }
   }
 
   /**
-   * 聚焦锁定：对画面坐标 (normX, normY) 采样目标色并锁定为当前焦点（默认 0.5, 0.5 居中圆圈）
+   * 实体球体模式：点击画面坐标 (normX, normY) 锁定高饱和彩色球体
    */
-  focusAt(normX = 0.5, normY = 0.5) {
+  focusBallAt(normX = 0.5, normY = 0.48) {
     if (!this.active || !this.videoEl || this.videoEl.readyState < 2) return null;
     const safeX = Math.max(0.05, Math.min(0.95, normX));
     const safeY = Math.max(0.05, Math.min(0.95, normY));
@@ -3598,7 +3827,7 @@ class CameraTracker {
     const py = Math.floor(safeY * (this.procH - 1));
 
     this.procCtx.drawImage(this.videoEl, 0, 0, this.procW, this.procH);
-    const radius = this.targetType === 'fingertip' ? 3 : 5;
+    const radius = 5;
     const startX = Math.max(0, px - radius);
     const startY = Math.max(0, py - radius);
     const data = this.procCtx.getImageData(
@@ -3625,19 +3854,19 @@ class CameraTracker {
     const b = Math.round(bSum / count);
     this.targetHsv = rgbToHsv(r, g, b);
     this.targetHex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-
-    this.isFocused = true;
+    this.targetType = 'ball';
+    this.ballFocused = true;
+    this._resetLauncher();
     this.focusX = safeX;
     this.focusY = safeY;
-    this.flick = null;
-    this.wasBelowLine = safeY >= LAUNCH_LINE_Y - 0.04;
-    this.lastBelowTime = performance.now();
-    this.risingFrames = 0;
-    this.lostFrames = 0;
-    this.focusPulseUntil = performance.now() + 550;
+    this.focusPulseUntil = performance.now() + 500;
 
-    this.onFocusChange(true, this.targetType, this.targetHex);
-    this.setTargetType(this.targetType);
+    this._emitState();
+    if (this.targetHsv.s < 0.22) {
+      this.onStatus('已聚焦球体（颜色较淡，建议用鲜艳球或切换 AI 指尖/拳头）');
+    } else {
+      this._updateReadyStatus();
+    }
     return this.targetHex;
   }
 
@@ -3699,18 +3928,18 @@ class CameraTracker {
     }
 
     this.active = true;
-    this.isFocused = false;
-    this.prevGray = null;
-    this.focusX = null;
-    this.focusY = null;
-    this.wasBelowLine = false;
-    this.flick = null;
-    this.lostFrames = 0;
+    this.ballFocused = false;
+    this._lastVideoTime = -1;
+    this._resetLauncher();
     this.lastFrameTime = performance.now();
-    this.onFocusChange(false, this.targetType);
-    this.setTargetType(this.targetType);
-
+    this._emitState();
     this._loop();
+
+    if (this.isAiMode()) {
+      this._ensureAiReady();
+    } else {
+      this._updateReadyStatus();
+    }
   }
 
   async toggleFacingMode() {
@@ -3726,7 +3955,8 @@ class CameraTracker {
   stop() {
     this._sessionToken += 1;
     this.active = false;
-    this.isFocused = false;
+    this.ballFocused = false;
+    this.aiLoading = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -3738,28 +3968,8 @@ class CameraTracker {
     if (this.videoEl) {
       this.videoEl.srcObject = null;
     }
-    this.prevGray = null;
-    this.focusX = null;
-    this.focusY = null;
-    this.flick = null;
-    this.lostFrames = 0;
-  }
-
-  _fireFromFlick(res, now) {
-    this.cooldownUntil = now + 540;
-    this.flashUntil = now + 300;
-    this.flick = null;
-    this.wasBelowLine = false;
-    this.risingFrames = 0;
-    this.lostFrames = 0;
-
-    this.onToss({
-      aimX: res.aimX,
-      forceNorm: res.forceNorm,
-      energy: res.energy,
-      normX: res.apexX,
-      normY: res.apexY
-    });
+    this._resetLauncher();
+    this._emitState();
   }
 
   _loop() {
@@ -3774,131 +3984,102 @@ class CameraTracker {
 
     const mirror = this.facingMode === 'user';
 
-    // 未聚焦前只刷新极简取景框，不误触发任何抛球
-    if (!this.isFocused) {
+    if (!this.isTrackingReady()) {
       this._drawOverlay(mirror, now);
       return;
     }
 
-    this.procCtx.drawImage(this.videoEl, 0, 0, this.procW, this.procH);
-    const frame = this.procCtx.getImageData(0, 0, this.procW, this.procH);
-    const tracked = this._trackFocusedTarget(frame.data, mirror);
-
-    if (tracked && tracked.cameraShake) {
-      this.risingFrames = 0;
-      this._drawOverlay(mirror, now);
-      return;
-    }
-
-    if (tracked) {
-      this.lostFrames = 0;
-      const nx = tracked.nx;
-      const ny = tracked.ny;
-
-      if (this.focusX == null) {
-        this.focusX = nx;
-        this.focusY = ny;
-      } else {
-        const prevX = this.focusX;
-        const prevY = this.focusY;
-        const alpha = 0.62;
-        this.focusX += (nx - this.focusX) * alpha;
-        this.focusY += (ny - this.focusY) * alpha;
-
-        const vx = (this.focusX - prevX) / dt;
-        const vy = (this.focusY - prevY) / dt; // 向上为负
-        const speed = Math.hypot(vx, vy);
-
-        if (this.focusY >= LAUNCH_LINE_Y - 0.02) {
-          this.wasBelowLine = true;
-          this.lastBelowTime = now;
-        }
-
-        if (vy < -0.20) {
-          this.risingFrames += 1;
-        } else if (vy > 0.14) {
-          this.risingFrames = 0;
-        }
-
-        const cooldownPassed = now >= this.cooldownUntil;
-
-        // 1. 检测焦点越过底部 1/5 虚线开始挥指/挥球，或已在虚线上方发起一次干脆的上挥
-        if (!this.flick && cooldownPassed) {
-          const crossedFromBottom =
-            this.wasBelowLine &&
-            now - this.lastBelowTime <= 1400 &&
-            prevY > LAUNCH_LINE_Y - 0.03 &&
-            this.focusY <= LAUNCH_LINE_Y &&
-            vy < -0.08;
-
-          const briskFlickAbove =
-            this.risingFrames >= 2 &&
-            this.focusY < LAUNCH_LINE_Y - 0.03 &&
-            vy < -0.32;
-
-          if (crossedFromBottom || briskFlickAbove) {
-            this.flick = {
-              startAt: now,
-              startX: prevX,
-              startY: prevY,
-              apexX: this.focusX,
-              apexY: this.focusY,
-              peakVx: vx,
-              peakVy: vy,
-              peakSpeed: speed,
-              peakAt: now
-            };
+    // 同一帧视频不重复跑推理，省电且避免 MediaPipe 重复时间戳报错
+    let tracked = null;
+    let processedNewFrame = false;
+    if (this.isAiMode()) {
+      const vt = this.videoEl.currentTime;
+      if (vt !== this._lastVideoTime) {
+        this._lastVideoTime = vt;
+        processedNewFrame = true;
+        const detectTs = Math.max(this._lastDetectTs + 1, Math.round(now));
+        this._lastDetectTs = detectTs;
+        try {
+          const result = this.handLandmarker.detectForVideo(this.videoEl, detectTs);
+          if (result && result.landmarks && result.landmarks.length > 0) {
+            tracked = extractHandFocusPoint(result.landmarks[0], this.targetType, mirror);
           }
-        }
-
-        // 2. 持续追踪本次挥动的真实方向矢量 (peakVx, peakVy) 与最高速度/最高点
-        if (this.flick) {
-          if (this.focusY < this.flick.apexY) {
-            this.flick.apexY = this.focusY;
-            this.flick.apexX = this.focusX;
-          }
-          // 仅在向上推进半波中更新挥动方向与峰值速度，避免回落反向干扰方向
-          if (vy < -0.05 && speed >= this.flick.peakSpeed * 0.86) {
-            if (speed > this.flick.peakSpeed) {
-              this.flick.peakSpeed = speed;
-              this.flick.peakAt = now;
-            }
-            this.flick.peakVx = this.flick.peakVx * 0.45 + vx * 0.55;
-            this.flick.peakVy = Math.min(this.flick.peakVy, vy);
-          }
-
-          const res = evaluateCameraFlick({
-            flick: this.flick,
-            currY: this.focusY,
-            vy,
-            now,
-            cooldownPassed
-          });
-
-          if (res.fired) {
-            this._fireFromFlick(res, now);
-          }
+        } catch {
+          tracked = null;
         }
       }
     } else {
-      // 目标短时移出镜头顶边（高速挥出画外）时，按已捕获的挥动方向与速度立刻发射
-      this.risingFrames = 0;
-      this.lostFrames += 1;
-      if (this.flick && this.lostFrames >= 2 && now >= this.cooldownUntil) {
-        const mapped = computeCameraFlickTarget({
-          flickVx: this.flick.peakVx,
-          flickVy: this.flick.peakVy,
-          peakSpeed: this.flick.peakSpeed,
-          startX: this.flick.startX,
-          apexY: this.flick.apexY
+      processedNewFrame = true;
+      this.procCtx.drawImage(this.videoEl, 0, 0, this.procW, this.procH);
+      const frame = this.procCtx.getImageData(0, 0, this.procW, this.procH);
+      tracked = this._trackColoredBall(frame.data, mirror);
+    }
+
+    if (processedNewFrame) {
+      const prevArmed = this.launchState.armed;
+      if (tracked) {
+        const prevX = this.focusX;
+        const prevY = this.focusY;
+        if (this.focusX == null) {
+          this.focusX = tracked.nx;
+          this.focusY = tracked.ny;
+        } else {
+          // AI 21 点骨架本身很稳，用高跟手系数 0.72 既零滞后又平滑不抖
+          const alpha = this.isAiMode() ? 0.72 : 0.62;
+          this.focusX += (tracked.nx - this.focusX) * alpha;
+          this.focusY += (tracked.ny - this.focusY) * alpha;
+        }
+
+        const step = stepStrictLineLauncher(this.launchState, {
+          nx: this.focusX,
+          ny: this.focusY,
+          prevX,
+          prevY,
+          dt,
+          now,
+          lost: false
         });
-        this._fireFromFlick({
-          ...mapped,
-          apexX: this.flick.apexX,
-          apexY: this.flick.apexY
-        }, now);
-      } else if (this.lostFrames >= 6) {
-        this.flick = null;
+        this.launchState = step.state;
+        if (step.fired) {
+          this.flashUntil = now + 280;
+          this.onToss({
+            aimX: step.fired.aimX,
+            forceNorm: step.fired.forceNorm,
+            energy: step.fired.energy,
+            normX: step.fired.apexX,
+            normY: step.fired.apexY
+          });
+        }
+      } else {
+        const step = stepStrictLineLauncher(this.launchState, {
+          nx: null,
+          ny: null,
+          prevX: this.focusX,
+          prevY: this.focusY,
+          dt,
+          now,
+          lost: true
+        });
+        this.launchState = step.state;
+        // 手离开镜头时干净清空聚焦点（绝不乱跳去鼻子或墙壁）
+        if (this.launchState.lostFrames >= 2) {
+          this.focusX = null;
+          this.focusY = null;
+        }
+        if (step.fired) {
+          this.flashUntil = now + 280;
+          this.onToss({
+            aimX: step.fired.aimX,
+            forceNorm: step.fired.forceNorm,
+            energy: step.fired.energy,
+            normX: step.fired.apexX,
+            normY: step.fired.apexY
+          });
+        }
+      }
+
+      if (prevArmed !== this.launchState.armed) {
+        this._emitState();
       }
     }
 
@@ -3906,150 +4087,69 @@ class CameraTracker {
   }
 
   /**
-   * 联合「目标 HSV 颜色 + 帧差运动权重 + 局部 ROI 锁跟」追踪指尖 / 拳头 / 球体
+   * 实体球体模式：严格高饱和色相追踪（绝不回退去抓低饱和度肤色人脸）
    */
-  _trackFocusedTarget(data, mirror) {
-    const total = this.procW * this.procH;
-    const gray = new Uint8Array(total);
-    for (let i = 0; i < total; i++) {
-      const idx = i * 4;
-      gray[i] = (data[idx] * 77 + data[idx + 1] * 150 + data[idx + 2] * 29) >> 8;
-    }
-
-    const prev = this.prevGray;
-    this.prevGray = gray;
-
-    // 检测全局镜头抖动
-    let changedPixels = 0;
-    let sampledPixels = 0;
-    if (prev) {
-      for (let y = 2; y < this.procH - 2; y += 2) {
-        for (let x = 2; x < this.procW - 2; x += 2) {
-          sampledPixels += 1;
-          if (Math.abs(gray[y * this.procW + x] - prev[y * this.procW + x]) > 26) {
-            changedPixels += 1;
-          }
-        }
-      }
-      if (sampledPixels > 0 && changedPixels / sampledPixels > 0.48) {
-        return { cameraShake: true };
-      }
-    }
-
-    const isBall = this.targetType === 'ball';
-    const isFingertip = this.targetType === 'fingertip';
+  _trackColoredBall(data, mirror) {
     const { h: th, s: ts, v: tv } = this.targetHsv;
+    const hTol = 20;
+    const sTol = 0.28;
+    const minSat = Math.max(0.22, ts * 0.52);
+    const minVal = Math.max(0.20, tv * 0.42);
 
-    // 球体要求更精准的色相饱和度；指尖/拳头（肤色或手部）对明暗变化宽容度更高并重点加权动态像素防误锁静止人脸
-    const hTol = isBall ? 24 : 30;
-    const sTol = isBall ? 0.34 : 0.38;
-    const minSat = isBall ? Math.max(0.16, ts * 0.42) : Math.max(0.06, ts * 0.32);
-    const minVal = Math.max(0.16, tv * 0.35);
-
-    const searchPass = (useRoi) => {
+    const scan = (useRoi) => {
       let minX = 2;
       let maxX = this.procW - 2;
       let minY = 2;
       let maxY = this.procH - 2;
 
       if (useRoi && this.focusX != null && this.focusY != null) {
-        const lastRawX = (mirror ? 1 - this.focusX : this.focusX) * this.procW;
-        const lastRawY = this.focusY * this.procH;
-        const rx = this.procW * (this.lostFrames > 0 ? 0.36 : 0.25);
-        const ry = this.procH * (this.lostFrames > 0 ? 0.42 : 0.30);
-        minX = Math.max(2, Math.floor(lastRawX - rx));
-        maxX = Math.min(this.procW - 2, Math.ceil(lastRawX + rx));
-        minY = Math.max(2, Math.floor(lastRawY - ry));
-        maxY = Math.min(this.procH - 2, Math.ceil(lastRawY + ry));
+        const rx = this.procW * 0.24;
+        const ry = this.procH * 0.28;
+        const rawLastX = (mirror ? 1 - this.focusX : this.focusX) * this.procW;
+        const rawLastY = this.focusY * this.procH;
+        minX = Math.max(2, Math.floor(rawLastX - rx));
+        maxX = Math.min(this.procW - 2, Math.ceil(rawLastX + rx));
+        minY = Math.max(2, Math.floor(rawLastY - ry));
+        maxY = Math.min(this.procH - 2, Math.ceil(rawLastY + ry));
       }
 
       let sumX = 0;
       let sumY = 0;
-      let sumW = 0;
       let count = 0;
-      // 指尖模式额外收集匹配像素，以便提取手部最顶端 12% 尖端作为“比一指尖”聚焦点
-      const tipCandidates = isFingertip ? [] : null;
 
       for (let y = minY; y < maxY; y += 2) {
         for (let x = minX; x < maxX; x += 2) {
-          const pIdx = y * this.procW + x;
-          const idx = pIdx * 4;
+          const idx = (y * this.procW + x) * 4;
           const hsv = rgbToHsv(data[idx], data[idx + 1], data[idx + 2]);
-          const diff = prev ? Math.abs(gray[pIdx] - prev[pIdx]) : 0;
-
-          const colorOk =
+          if (
             hsv.s >= minSat &&
             hsv.v >= minVal &&
             hueDiff(hsv.h, th) <= hTol &&
-            Math.abs(hsv.s - ts) <= sTol;
-
-          if (isBall) {
-            if (!colorOk) continue;
-            const w = 1 + (diff > 18 ? 1.8 : 0);
-            sumX += x * w;
-            sumY += y * w;
-            sumW += w;
+            Math.abs(hsv.s - ts) <= sTol
+          ) {
+            sumX += x;
+            sumY += y;
             count += 1;
-          } else {
-            // 指尖与拳头：优先“既符合聚焦色又在运动”的像素；静止时靠 ROI 内的聚焦色保活不乱跳
-            if (!colorOk && diff < 28) continue;
-            if (!colorOk && useRoi) continue;
-            const motionWeight = diff > 16 ? 1 + diff / 14 : (useRoi ? 0.55 : 0.12);
-            const w = colorOk ? motionWeight : diff / 36;
-            if (w < 0.25) continue;
-
-            sumX += x * w;
-            sumY += y * w;
-            sumW += w;
-            count += 1;
-            if (tipCandidates) {
-              tipCandidates.push({ x, y, w, moving: diff > 16 });
-            }
           }
         }
       }
 
-      const minCount = isFingertip ? 5 : 8;
-      if (count < minCount || sumW <= 0) return null;
-
-      let rawX = sumX / sumW;
-      let rawY = sumY / sumW;
-
-      // 指尖模式：优先仅从“正在移动的匹配手部像素”中取最顶端 14%（彻底过滤静止暖色墙面/人脸），静止时再用局部 ROI 保活
-      if (isFingertip && tipCandidates && tipCandidates.length >= 6) {
-        const movingOnly = tipCandidates.filter((pt) => pt.moving);
-        const pool = movingOnly.length >= 5 ? movingOnly : tipCandidates;
-        pool.sort((a, b) => a.y - b.y);
-        const topK = Math.max(3, Math.min(18, Math.ceil(pool.length * 0.14)));
-        let tx = 0;
-        let ty = 0;
-        let tw = 0;
-        for (let i = 0; i < topK; i++) {
-          tx += pool[i].x * pool[i].w;
-          ty += pool[i].y * pool[i].w;
-          tw += pool[i].w;
-        }
-        if (tw > 0) {
-          rawX = tx / tw;
-          rawY = ty / tw;
-        }
-      }
-
-      const normRawX = rawX / this.procW;
+      if (count < 10) return null;
+      const normRawX = (sumX / count) / this.procW;
       return {
         nx: mirror ? 1 - normRawX : normRawX,
-        ny: rawY / this.procH
+        ny: (sumY / count) / this.procH
       };
     };
 
-    // 先在聚焦点局部窗口内追踪（牢牢跟住手/球不乱跳），若丢帧则自动全画面找回
-    return searchPass(true) || searchPass(false);
+    return scan(true) || scan(false);
   }
 
   /**
    * 极简镜头叠加层：
-   * - 未聚焦前：仅显示居中对焦圆圈 + 底部简洁虚线
-   * - 聚焦完成后：画面中只保留「下端 1/5 虚线」与「清晰聚焦追踪点」，无任何多余文字或遮罩
+   * - 就绪状态（AI 指尖/拳头加载完毕，或球体聚焦完成）：画面内**只保留下端 1/5 虚线 + 清晰聚焦点**
+   *   - 底部 1/5 虚线亮白 = 已上膛（可挥过线发 1 球）；淡灰 = 已发球待落回底线下方重上膛；短闪金 = 发射瞬间
+   * - 仅在球体未聚焦前显示居中对焦圆圈
    */
   _drawOverlay(mirror, now) {
     if (!this.overlayCanvas || !this.overlayCtx) return;
@@ -4064,12 +4164,22 @@ class CameraTracker {
 
     const lineY = Math.round(h * LAUNCH_LINE_Y);
     const isFlashing = now < this.flashUntil;
+    const isArmed = this.launchState.armed;
+    const isReady = this.isTrackingReady();
 
     ctx.save();
 
-    // 1. 唯一保留的干净下端 1/5（80%）水平虚线
-    ctx.strokeStyle = isFlashing ? '#FFD36B' : 'rgba(255, 255, 255, 0.90)';
-    ctx.lineWidth = isFlashing ? 2.8 : 2;
+    // 1. 唯一保留的下端 1/5 虚线（上膛亮白，已发球未回落淡灰，发射瞬间闪暖金）
+    if (isFlashing) {
+      ctx.strokeStyle = '#FFD36B';
+      ctx.lineWidth = 2.8;
+    } else if (!isReady || isArmed) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.lineWidth = 2.2;
+    } else {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.lineWidth = 1.8;
+    }
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
     ctx.moveTo(8, lineY);
@@ -4077,17 +4187,15 @@ class CameraTracker {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 2. 未聚焦前：简洁居中对焦圆框，引导用户把指尖/拳头/球放入后点击聚焦
-    if (!this.isFocused) {
+    // 2. 球体模式未聚焦前：显示极简居中对焦圆圈
+    if (this.targetType === 'ball' && !this.ballFocused) {
       const cx = w / 2;
       const cy = h * 0.48;
-      const r = this.targetType === 'fingertip' ? 20 : 28;
-
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 26, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -4095,38 +4203,35 @@ class CameraTracker {
       ctx.beginPath();
       ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
       ctx.fill();
-
       ctx.restore();
       return;
     }
 
-    // 3. 聚焦完成后：画面内只额外绘制清晰的聚焦点，零遮挡看清手与焦点位置
-    if (this.focusX != null && this.focusY != null) {
+    // 3. 极简清晰的聚焦追踪点（手在画面中时实时精准吸附于食指尖 / 拳心 / 球体，手离开立刻消失）
+    if (isReady && this.focusX != null && this.focusY != null) {
       const fx = this.focusX * w;
       const fy = this.focusY * h;
 
-      // 刚完成聚焦时的柔和确认涟漪
       if (now < this.focusPulseUntil) {
-        const remain = (this.focusPulseUntil - now) / 550;
+        const remain = (this.focusPulseUntil - now) / 500;
         ctx.strokeStyle = '#FFD36B';
         ctx.globalAlpha = remain;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(fx, fy, 10 + (1 - remain) * 20, 0, Math.PI * 2);
+        ctx.arc(fx, fy, 10 + (1 - remain) * 18, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
 
-      // 清晰外环 + 高对比白边实心焦点，深浅背景都能一眼看清
       ctx.strokeStyle = isFlashing ? '#FFD36B' : '#FFFFFF';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(fx, fy, 10, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 9.5, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = isFlashing ? '#FFD36B' : '#F26B4E';
+      ctx.fillStyle = isFlashing ? '#FFD36B' : (isArmed ? '#4CD97B' : '#F26B4E');
       ctx.beginPath();
-      ctx.arc(fx, fy, 4.6, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 4.4, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -5356,11 +5461,14 @@ class OvertossApp {
         this.dom.camStatusText.textContent = msg;
         if (isErr) this.showToast(msg, 3200);
       },
-      onFocusChange: (focused) => {
-        this.dom.cameraHud.classList.toggle('is-focused', Boolean(focused));
+      onStateChange: ({ isAiMode, ballFocused }) => {
+        // AI 指尖/拳头模式，或球体已聚焦时：镜头画面彻底极简，只保留单条虚线与聚焦点
+        const cleanLens = isAiMode || ballFocused;
+        this.dom.cameraHud.classList.toggle('is-clean-lens', cleanLens);
         if (this.dom.camFocusBtn) {
-          this.dom.camFocusBtn.classList.toggle('is-locked', Boolean(focused));
-          this.dom.camFocusBtn.textContent = focused ? '🎯 重新聚焦' : '🎯 聚焦锁定目标';
+          this.dom.camFocusBtn.classList.toggle('is-hidden', isAiMode);
+          this.dom.camFocusBtn.classList.toggle('is-locked', Boolean(ballFocused));
+          this.dom.camFocusBtn.textContent = ballFocused ? '🎯 重新聚焦球体' : '🎯 聚焦锁定球体';
         }
       }
     });
@@ -5667,41 +5775,38 @@ class OvertossApp {
     this.dom.cameraHud.querySelectorAll('.cam-target-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.target;
-        this.cameraTracker.setTargetType(target);
         this.dom.cameraHud.querySelectorAll('.cam-target-btn').forEach((b) => {
           b.classList.toggle('is-active', b === btn);
         });
-        // 切换目标形态时如果之前已锁定其他形态，温和退回对焦圈方便 1 秒重锁
-        if (this.cameraTracker.isFocused) {
-          this.cameraTracker.resetFocus();
-        }
+        this.cameraTracker.setTargetType(target);
       });
     });
 
     if (this.dom.camFocusBtn) {
       this.dom.camFocusBtn.addEventListener('click', () => {
-        if (this.cameraTracker.isFocused) {
-          this.cameraTracker.resetFocus();
-          this.showToast('已重置对焦框，请对准指尖/拳头/球体重新聚焦', 1800);
+        if (this.cameraTracker.ballFocused) {
+          this.cameraTracker.resetBallFocus();
+          this.showToast('已重置对焦圈，请对准彩色球体重新聚焦', 1800);
         } else {
-          const hex = this.cameraTracker.focusAt(0.5, 0.48);
+          const hex = this.cameraTracker.focusBallAt(0.5, 0.48);
           if (hex) {
-            this.showToast('聚焦成功！镜头已精简为纯虚线与焦点，挥动即可落印', 2000);
+            this.showToast('球体聚焦成功！放到虚线下方上膛，往上抛过线发 1 球', 2000);
           }
         }
       });
     }
 
     this.dom.camPreviewWrap.addEventListener('click', (e) => {
-      // 迷你小窗形态下由拖拽手势负责「轻点展开」，展开态点击画面可直接聚焦该位置目标
+      // 迷你小窗形态下由拖拽手势负责「轻点展开」；仅球体模式展开态点画面直接锁定该球颜色
       if (this.cameraHudMini) return;
       if (e.target.closest('button')) return;
+      if (this.cameraTracker.targetType !== 'ball') return;
       const rect = this.dom.camPreviewWrap.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width;
       const ny = (e.clientY - rect.top) / rect.height;
-      const locked = this.cameraTracker.focusAt(nx, ny);
+      const locked = this.cameraTracker.focusBallAt(nx, ny);
       if (locked) {
-        this.showToast('已聚焦该目标点，越过底部虚线挥动即可抛印', 1800);
+        this.showToast('球体已锁定！放底线下方上膛，抛过虚线发 1 球', 1800);
       }
     });
     this._bindCameraPipDrag();
@@ -6119,8 +6224,8 @@ class OvertossApp {
     if (this.dom.gestureIcon && this.dom.gestureTitle && this.dom.gestureSub) {
       if (isCamera) {
         this.dom.gestureIcon.textContent = '📷';
-        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 先聚焦指尖、拳头或球体';
-        this.dom.gestureSub.textContent = '聚焦后越过底部虚线，按挥动方向与速度决定画布落点';
+        this.dom.gestureTitle.textContent = 'AI 手部追球已启用 · 先把手放到底部虚线下方';
+        this.dom.gestureSub.textContent = '往上挥过虚线发 1 球（方向定左右、速度定高低），回落再上膛';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
         this.dom.gestureTitle.textContent = '瞬发体感已启用 · ↖左甩 / ↑内扣居中 / ↗右甩';

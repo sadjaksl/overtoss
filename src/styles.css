@@ -628,8 +628,8 @@ button {
   border: 1px solid rgba(51, 60, 77, 0.22);
 }
 
-/* 聚焦锁定后彻底隐藏镜头内文字提示，只保留画面、虚线与聚焦点 */
-.camera-hud.is-focused .cam-tap-tip {
+/* AI 模式或球体聚焦后彻底隐藏镜头内文字提示，只保留画面、虚线与聚焦点 */
+.camera-hud.is-clean-lens .cam-tap-tip {
   display: none;
 }
 
