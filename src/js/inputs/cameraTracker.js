@@ -7,7 +7,7 @@
 
 import { KENDAMA_MAP } from '../palette.js';
 
-export const LAUNCH_LINE_Y = 0.43; // 画面上方 43% 处为直观起抛线
+export const LAUNCH_LINE_Y = 0.50; // 画面正中 50% 处为直观起抛线，上下留足空间精准区分轻/重抛
 
 function rgbToHsv(r, g, b) {
   const rn = r / 255;
@@ -33,7 +33,7 @@ function hueDiff(h1, h2) {
 }
 
 /**
- * 纯函数触发判定器（抽离以便 Node 单元测试验证过线触发与快抛脉冲）
+ * 纯函数触发判定器（抽离以便 Node 单元测试验证过线触发、快抛脉冲与全画幅力度分级）
  */
 export function evaluateCameraTrigger({
   prevY,
@@ -45,22 +45,34 @@ export function evaluateCameraTrigger({
   peakVy,
   cooldownPassed
 }) {
-  if (!cooldownPassed) return { fired: false, energy: 0, reason: null };
+  if (!cooldownPassed) return { fired: false, forceNorm: 0, energy: 0, reason: null };
 
-  // 方式 A：直观过线触发（物体或手从起抛线下方跨入上方触发区）
-  const crossedUp = wasBelowLine && belowAgeMs <= 850 && prevY > LAUNCH_LINE_Y - 0.02 && currY <= LAUNCH_LINE_Y;
-  if (crossedUp && vy < -0.14) {
-    const energy = Math.min(1, Math.max(0.45, Math.abs(vy) / 1.45));
-    return { fired: true, energy, reason: 'cross-line' };
+  const computeForce = (upSpeed) => {
+    // 慢抬手/轻抛 (|v| ≈ 0.16) -> forceNorm ≈ 0.04（画布中下部）
+    // 中速抛起 (|v| ≈ 0.80) -> forceNorm ≈ 0.50（画布正中）
+    // 快速大力上抛 (|v| >= 1.52) -> forceNorm = 1.0（画布顶部）
+    const raw = (upSpeed - 0.12) / 1.38;
+    const clamped = Math.max(0, Math.min(1, raw));
+    return Math.pow(clamped, 0.86);
+  };
+
+  // 方式 A：直观过线触发（支持极轻缓抬手过线落画布下方，也支持高速抛球直达画布上方）
+  const crossedUp = wasBelowLine && belowAgeMs <= 950 && prevY > LAUNCH_LINE_Y - 0.02 && currY <= LAUNCH_LINE_Y;
+  if (crossedUp && vy < -0.10) {
+    const upSpeed = Math.max(Math.abs(vy), Math.abs(peakVy || 0) * 0.92);
+    const forceNorm = computeForce(upSpeed);
+    const energy = 0.42 + forceNorm * 0.54;
+    return { fired: true, forceNorm, energy, reason: 'cross-line' };
   }
 
   // 方式 B：快速上抛脉冲（即便起始位置已在画面偏上方，快速向上抛也能触发）
-  if (risingFrames >= 2 && peakVy < -0.58 && vy > peakVy * 0.45) {
-    const energy = Math.min(1, Math.max(0.42, Math.abs(peakVy) / 1.85));
-    return { fired: true, energy, reason: 'fast-impulse' };
+  if (risingFrames >= 2 && peakVy < -0.52 && vy > peakVy * 0.45) {
+    const forceNorm = computeForce(Math.abs(peakVy));
+    const energy = 0.42 + forceNorm * 0.54;
+    return { fired: true, forceNorm, energy, reason: 'fast-impulse' };
   }
 
-  return { fired: false, energy: 0, reason: null };
+  return { fired: false, forceNorm: 0, energy: 0, reason: null };
 }
 
 export class CameraTracker {
@@ -115,8 +127,8 @@ export class CameraTracker {
     this.trail = [];
     this.onStatus(
       this.mode === 'color'
-        ? '追球色：点一下画面里的实体球取色，再向上抛过虚线'
-        : '追动态：抬手或抛小物冲过上方虚线即发射'
+        ? '追球色：点球取色 · 轻抛落下方、快抛落上方、左右位置控落点'
+        : '追动态：轻抬手落下方 · 快上抛落上方 · 左右位置控落点'
     );
   }
 
@@ -237,8 +249,8 @@ export class CameraTracker {
     this.lastFrameTime = performance.now();
     this.onStatus(
       this.mode === 'color'
-        ? '追球色：点画面里的球取色，再向上抛过虚线'
-        : '追动态就绪：对着镜头向上挥手或抛球冲过虚线'
+        ? '追球色就绪：点球取色 · 轻抛落下方、快抛落上方'
+        : '追动态就绪：轻抬手落下方 · 快抛落上方 · 左右随手瞄准'
     );
 
     this._loop();
@@ -364,7 +376,8 @@ export class CameraTracker {
             normX: this.smoothX,
             normY: this.smoothY,
             vx: fireVx,
-            vy: -result.energy,
+            vy: -result.forceNorm,
+            forceNorm: result.forceNorm,
             energy: result.energy
           });
         }

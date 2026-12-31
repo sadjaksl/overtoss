@@ -3,7 +3,7 @@
  */
 
 import { KENDAMA_MAP, KENDAMAS } from './palette.js';
-import { OvertossEngine } from './engine.js';
+import { OvertossEngine, mapForceToCanvasTarget } from './engine.js';
 import { RisographRenderer } from './renderer.js';
 import { SoundEngine } from './audio.js';
 import { CameraTracker } from './inputs/cameraTracker.js';
@@ -156,20 +156,30 @@ class OvertossApp {
     this.cameraTracker = new CameraTracker({
       videoEl: this.dom.camVideo,
       overlayCanvas: this.dom.camOverlay,
-      onToss: ({ normX, normY, vx, vy, energy }) => {
+      onToss: ({ normX, normY, vx, forceNorm }) => {
         if (this.activeInputMode !== 'camera') return;
         const colorId = this._ensureHeldColor();
-        const startX = normX * this.engine.width;
-        const startY = Math.min(this.engine.height * 0.92, Math.max(this.engine.height * 0.55, normY * this.engine.height));
-        const targetX = startX + vx * this.engine.width * 0.24;
-        const targetY = this.engine.height * (0.18 + (1 - energy) * 0.42);
+        const w = this.engine.width;
+        const h = this.engine.height;
+        // 镜头横向 [0.08, 0.92] 映射满全画幅宽度，轻抬手落下方、快上抛直达顶部
+        const aimX = Math.max(0, Math.min(1, (normX - 0.08) / 0.84 + (vx || 0) * 0.14));
+        const { targetX, targetY, stampEnergy } = mapForceToCanvasTarget({
+          width: w,
+          height: h,
+          aimX,
+          forceNorm,
+          jitterX: (Math.random() - 0.5) * w * 0.04,
+          jitterY: (Math.random() - 0.5) * h * 0.04
+        });
+        const startX = Math.max(w * 0.1, Math.min(w * 0.9, normX * w));
+        const startY = Math.min(h * 0.94, Math.max(h * 0.62, normY * h));
         this.engine.launchToss({
           colorId,
           startX,
           startY,
           targetX,
           targetY,
-          energy,
+          energy: stampEnergy,
           source: 'camera'
         });
         triggerHaptic(15);
@@ -186,20 +196,28 @@ class OvertossApp {
     });
 
     this.motionController = new MotionTossController({
-      onToss: ({ tiltX, energy }) => {
+      onToss: ({ tiltX, forceNorm }) => {
         if (this.activeInputMode !== 'motion') return;
         const colorId = this._ensureHeldColor();
         const w = this.engine.width;
         const h = this.engine.height;
-        const targetX = w * (0.5 + tiltX * 0.34 + (Math.random() - 0.5) * 0.14);
-        const targetY = h * (0.18 + (1 - energy) * 0.46);
+        // 左右倾斜 tiltX ∈ [-1, 1] 映射到全宽 [0, 1]；轻甩落下方，重抛落上方
+        const aimX = Math.max(0, Math.min(1, 0.5 + tiltX * 0.5));
+        const { targetX, targetY, stampEnergy } = mapForceToCanvasTarget({
+          width: w,
+          height: h,
+          aimX,
+          forceNorm,
+          jitterX: (Math.random() - 0.5) * w * 0.05,
+          jitterY: (Math.random() - 0.5) * h * 0.04
+        });
         this.engine.launchToss({
           colorId,
-          startX: w * 0.5,
-          startY: h * 0.94,
+          startX: w * (0.5 + tiltX * 0.16),
+          startY: h * 0.95,
           targetX,
           targetY,
-          energy,
+          energy: stampEnergy,
           source: 'motion'
         });
         triggerHaptic(22);

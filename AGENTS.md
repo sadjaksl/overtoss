@@ -51,8 +51,9 @@
 - [x] 2026-12-31：推送至 GitHub Pages 上线（`https://sadjaksl.github.io/overtoss/` 实测 HTTP 200）并生成验收 Walkthrough
 - [x] 2026-12-31：响应真机反馈完成二轮升级（iOS/微信音频全平台解锁与音量增强、体感/摄像头面板点 `×` 隐藏后后台零遮挡运行、摄像头「虚线起抛线 + 手持防抖」直观化改造）
 - [x] 2026-12-31：完成三轮体验打磨（触屏/摄像头/体感严格单模式互斥与异步竞态防护、摄像头微信通话式可自由拖拽+左右磁吸贴边迷你悬浮窗 PiP）
+- [x] 2026-12-31：完成四轮落点物理调优（体感 65ms 峰值力度捕获 + `DeviceOrientation` 标准左右倾角全画幅映射、摄像头慢/中/快速度全高落点映射，8/8 单元测试通过）
 
-> 当前状态：三轮真机体验优化已构建、实测并推送更新至线上 GitHub Pages。
+> 当前状态：四轮真机体验优化已构建、实测并推送更新至线上 GitHub Pages。
 
 ## 4. 决策与问题记录
 
@@ -67,3 +68,4 @@
 | 2026-12-31 | 手机端音频改用 `touchstart`/`touchend`/`click` + `WeixinJSBridgeReady` + `audioSession='playback'` + 静音 WAV 解锁并增强主压缩器音量 | 修复 iOS Safari/微信 `pointerdown` 解锁失效、静音拨片屏蔽与手机外放过轻问题 | `audio.js`, `main.js` |
 | 2026-12-31 | 体感与摄像头悬浮窗分离「隐藏 `×`（后台继续运行）」与「底部独立停止按钮」，摄像头新增 43% 虚线起抛线与手持防抖过滤 | 解决手机画布遮挡与摄像头无触发可视化引导导致的难上手问题 | `cameraTracker.js`, `index.html`, `styles.css`, `main.js` |
 | 2026-12-31 | 强制触屏/摄像头/体感三模式严格互斥（切换即清旧模式并加 `_sessionToken`/`_modeSeq` 防竞态、非手动模式禁用画布触屏甩抛），摄像头升级为微信通话式自由拖拽+左右磁吸贴边小窗 PiP | 杜绝多输入模式并发误触干扰，让摄像头画面可随时拖离画布中心不挡创作 | `motionToss.js`, `cameraTracker.js`, `index.html`, `styles.css`, `main.js` |
+| 2026-12-31 | 重写体感与摄像头全画幅落点映射 `mapForceToCanvasTarget`（横 11%–89%、纵 13%–86%），体感新增 65ms 峰值捕获窗口与 `DeviceOrientation.gamma` 标准左右倾角，摄像头起抛线移至 50% 并支持极轻慢抬手落画布下方 | 解决原先两种模式落点被公式锁死在画布上半区（< 47%）、无法靠力度和倾角抛到中下部的问题 | `engine.js`, `motionToss.js`, `cameraTracker.js`, `main.js`, `tests/engine.test.mjs` |

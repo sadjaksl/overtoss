@@ -14,6 +14,33 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+/**
+ * 将归一化横向瞄准 aimX ∈ [0, 1] 与甩抛力度 forceNorm ∈ [0, 1]
+ * 映射到画布全区域安全落点（横 11%~89%，纵 13%~86%），让轻/中/重抛覆盖上中下全部位置
+ */
+export function mapForceToCanvasTarget({
+  width,
+  height,
+  aimX = 0.5,
+  forceNorm = 0.5,
+  jitterX = 0,
+  jitterY = 0
+}) {
+  const safeAimX = clamp(Number.isFinite(aimX) ? aimX : 0.5, 0, 1);
+  const safeForce = clamp(Number.isFinite(forceNorm) ? forceNorm : 0.5, 0, 1);
+
+  const minX = width * 0.11;
+  const maxX = width * 0.89;
+  const topY = height * 0.13;
+  const bottomY = height * 0.86;
+
+  const targetX = clamp(minX + (maxX - minX) * safeAimX + jitterX, minX, maxX);
+  const targetY = clamp(bottomY - (bottomY - topY) * safeForce + jitterY, topY, bottomY);
+  const stampEnergy = clamp(0.42 + safeForce * 0.54, 0.38, 0.98);
+
+  return { targetX, targetY, stampEnergy };
+}
+
 export class OvertossEngine {
   constructor(options = {}) {
     this.width = options.width || DEFAULT_WIDTH;

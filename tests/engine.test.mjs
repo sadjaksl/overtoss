@@ -10,9 +10,14 @@ import {
   getMixRecipe,
   multiplyHex
 } from '../src/js/palette.js';
-import { OvertossEngine } from '../src/js/engine.js';
+import { OvertossEngine, mapForceToCanvasTarget } from '../src/js/engine.js';
 import { ArchiveStore } from '../src/js/archive.js';
 import { evaluateCameraTrigger, LAUNCH_LINE_Y } from '../src/js/inputs/cameraTracker.js';
+import {
+  SENSITIVITY_THRESHOLDS,
+  normalizeMotionForce,
+  normalizeTiltGamma
+} from '../src/js/inputs/motionToss.js';
 import { buildStandalone } from '../scripts/build-standalone.mjs';
 
 test('6 支情绪剑玉与全部 15 组两两叠印配方对称完备', () => {
@@ -209,4 +214,86 @@ test('摄像头追球「过线即发」与「快速上抛脉冲」触发判定�
   });
   assert.equal(impulse.fired, true);
   assert.equal(impulse.reason, 'fast-impulse');
+});
+
+test('体感与摄像头力度 + 左右倾斜可精准覆盖画布上中下及左右全部区域', () => {
+  const W = 390;
+  const H = 560;
+  const th = SENSITIVITY_THRESHOLDS.medium;
+
+  // 1. 体感轻甩 -> 落在画布中下部 (y > 70% H)
+  const gentleForce = normalizeMotionForce(th * 1.05, th);
+  const gentlePos = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5, forceNorm: gentleForce });
+  assert.ok(gentleForce < 0.2, `Expected gentle forceNorm < 0.2, got ${gentleForce}`);
+  assert.ok(gentlePos.targetY > H * 0.72, `Gentle toss should land in lower canvas, got y=${gentlePos.targetY}`);
+
+  // 2. 体感中等甩抛 -> 落在画布中部 (40% ~ 62% H)
+  const midForce = normalizeMotionForce(th * 1.65, th);
+  const midPos = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5, forceNorm: midForce });
+  assert.ok(midPos.targetY >= H * 0.38 && midPos.targetY <= H * 0.62, `Mid toss y=${midPos.targetY}`);
+
+  // 3. 体感大力上抛 -> 落在画布上部 (y < 22% H)
+  const hardForce = normalizeMotionForce(th * 2.5, th);
+  const hardPos = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5, forceNorm: hardForce });
+  assert.ok(hardForce > 0.92, `Expected hard forceNorm > 0.92, got ${hardForce}`);
+  assert.ok(hardPos.targetY < H * 0.22, `Hard toss should land near top, got y=${hardPos.targetY}`);
+
+  // 4. 手机左右倾斜 (-32° ~ +32°) 覆盖左下、右下与左上、右上角落
+  const tiltLeft = normalizeTiltGamma(-32);
+  const tiltRight = normalizeTiltGamma(32);
+  const bottomLeft = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5 + tiltLeft * 0.5, forceNorm: gentleForce });
+  const bottomRight = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5 + tiltRight * 0.5, forceNorm: gentleForce });
+  assert.ok(bottomLeft.targetX < W * 0.16 && bottomLeft.targetY > H * 0.72);
+  assert.ok(bottomRight.targetX > W * 0.84 && bottomRight.targetY > H * 0.72);
+
+  // 5. 摄像头慢抬手过线 -> 落在画布下部；快抛过线 -> 落在画布上部
+  const camGentle = evaluateCameraTrigger({
+    prevY: LAUNCH_LINE_Y + 0.05,
+    currY: LAUNCH_LINE_Y - 0.01,
+    vy: -0.18,
+    wasBelowLine: true,
+    belowAgeMs: 200,
+    risingFrames: 1,
+    peakVy: -0.18,
+    cooldownPassed: true
+  });
+  const camFast = evaluateCameraTrigger({
+    prevY: LAUNCH_LINE_Y + 0.08,
+    currY: LAUNCH_LINE_Y - 0.06,
+    vy: -1.65,
+    wasBelowLine: true,
+    belowAgeMs: 120,
+    risingFrames: 2,
+    peakVy: -1.65,
+    cooldownPassed: true
+  });
+  assert.equal(camGentle.fired, true);
+  assert.equal(camFast.fired, true);
+  const camGentleTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.2, forceNorm: camGentle.forceNorm });
+  const camFastTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.8, forceNorm: camFast.forceNorm });
+  assert.ok(camGentleTarget.targetY > H * 0.74, `Camera gentle toss should land near bottom, got y=${camGentleTarget.targetY}`);
+  assert.ok(camFastTarget.targetY < H * 0.20, `Camera fast toss should land near top, got y=${camFastTarget.targetY}`);
+  assert.ok(camGentleTarget.targetX < W * 0.30 && camFastTarget.targetX > W * 0.70);
+});
+
+test('体感峰值捕获窗口准确捕捉真实峰值并结合左右倾角发射', async () => {
+  const { MotionTossController } = await import('../src/js/inputs/motionToss.js');
+  const fired = [];
+  const ctrl = new MotionTossController({
+    onToss: (evt) => fired.push(evt)
+  });
+  ctrl.active = true;
+
+  // 模拟手机向左倾斜 28° 后大力向上挥动（第 1 帧刚越阈值 11，第 2 帧达到峰值 25）
+  ctrl._handleOrientation({ gamma: -28 });
+  ctrl._handleMotion({ acceleration: { x: 0, y: 11.2, z: 0 }, accelerationIncludingGravity: { x: -4.5, y: 9.8, z: 0 } });
+  assert.equal(fired.length, 0, 'Should wait briefly to capture true peak instead of firing on rising edge');
+  ctrl._handleMotion({ acceleration: { x: 0, y: 25.5, z: 0 }, accelerationIncludingGravity: { x: -4.5, y: 9.8, z: 0 } });
+
+  // 等待 95ms 让 65ms 峰值捕获窗口落定发射
+  await new Promise((r) => setTimeout(r, 95));
+  assert.equal(fired.length, 1);
+  assert.ok(fired[0].forceNorm > 0.85, `Expected peak forceNorm > 0.85, got ${fired[0].forceNorm}`);
+  assert.ok(fired[0].tiltX < -0.65, `Expected left tiltX < -0.65, got ${fired[0].tiltX}`);
+  ctrl.stop();
 });
