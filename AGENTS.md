@@ -57,8 +57,9 @@
 - [x] 2026-12-31：完成七轮摄像头追球全画布升级（起抛阈值线降至镜头下端五分之一 `80%`，改用过线后最高点 `Apex` 1:1 空间落点映射 + 上/中/下三区参考线与最高点涟漪反馈，9/9 单元测试与手机视口实测通过）
 - [x] 2026-12-31：完成八轮摄像头聚焦极简与挥指向量升级（支持「指尖比一 / 拳头 / 球体」前置聚焦锁定，聚焦后镜头内彻底清空文字与遮罩仅保留单条下端 1/5 虚线与清晰聚焦点，按挥动方向与速度精准落点全画布）
 - [x] 2026-12-31：完成九轮自托管 MediaPipe 21 点 AI 手部骨架 + 严格「一越线发一球」重构（彻底解决肤色误追鼻子/人脸与连发误触，9/9 单元测试与实拍镜头零误锁验收通过）
+- [x] 2026-12-31：完成十轮手机端 AI 加载防卡死专项修复（切 XNNPACK CPU 推理彻底避开 iOS/微信 WebGL GPU 假死、WASM 与模型并行流式下载 + 实时百分比进度条 + Cache API 持久化秒开 + 超时一键重试 + `.nojekyll`）
 
-> 当前状态：九轮真机体验优化已构建、实测并推送更新至线上 GitHub Pages。
+> 当前状态：十轮真机体验优化已构建、实测并推送更新至线上 GitHub Pages。
 
 ## 4. 决策与问题记录
 
@@ -79,3 +80,4 @@
 | 2026-12-31 | 摄像头起抛阈值线降至镜头下端五分之一（`LAUNCH_LINE_Y = 0.80`），由“过线瞬时速度映射”改为“越线后追踪最高点 `(apexX, apexY)` 1:1 空间映射全画布”并叠加三层高度参考线 | 彻底解除此前摄像头落点偏上半画布的限制，释放上方 80% 指挥空间，抛到镜头多高/哪一侧就精准落到画布对应位置 | `cameraTracker.js`, `main.js`, `index.html`, `tests/engine.test.mjs` |
 | 2026-12-31 | 摄像头重做为「聚焦锁定（指尖/拳头/球体）→ 极简纯虚线+焦点镜头 → 挥动方向与速度定落点」，指尖模式优先只从动态匹配手部像素取最顶 14% 指尖点防暖色背景干扰 | 消除镜头内遮挡文字与复杂参考线，让玩家清晰看清手部与焦点位置，按挥指方向与速度自然精准控落点 | `cameraTracker.js`, `index.html`, `styles.css`, `main.js`, `tests/engine.test.mjs` |
 | 2026-12-31 | 将指尖/拳头追踪彻底升级为自托管 MediaPipe HandLandmarker 21 点手部骨架（托管于 `vendor/mediapipe/` 零外链 CDN）并上线严格「一越线发一球」状态机（下端 1/5 虚线下方上膛、发完即锁止，落回才重上膛） | 纯 HSV 肤色无法区分前摄人脸/鼻子与手指且上方晃动会连发；AI 手部骨架 100% 只认人手，从根源消灭鼻子误锁与一直发球 | `vendor/mediapipe/*`, `cameraTracker.js`, `index.html`, `styles.css`, `main.js`, `scripts/dev-server.mjs`, `tests/engine.test.mjs` |
+| 2026-12-31 | AI 模型加载改用强制 XNNPACK `CPU` Delegate（24fps 节流）、WASM + `.task` 并行流式 `ReadableStream` 进度条、`Blob URL` + `modelAssetBuffer` 内存直载与 Cache Storage 持久化，并补充 `.nojekyll` 与 `?v=10` 防缓存 | 彻底解决 iOS Safari / 微信 WebView 下 MediaPipe `GPU` Delegate 永久假死及 17MB 串行静默下载无进度反馈问题 | `.nojekyll`, `cameraTracker.js`, `index.html`, `main.js`, `scripts/build-standalone.mjs` |

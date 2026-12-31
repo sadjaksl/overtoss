@@ -85,6 +85,9 @@ class OvertossApp {
       camFlipBtn: document.getElementById('camFlipBtn'),
       camCloseBtn: document.getElementById('camCloseBtn'),
       camStopBtn: document.getElementById('camStopBtn'),
+      camLoadWrap: document.getElementById('camLoadWrap'),
+      camLoadFill: document.getElementById('camLoadFill'),
+      camRetryAiBtn: document.getElementById('camRetryAiBtn'),
       camFocusBtn: document.getElementById('camFocusBtn'),
       camStatusText: document.getElementById('camStatusText'),
 
@@ -187,14 +190,25 @@ class OvertossApp {
         this.dom.camStatusText.textContent = msg;
         if (isErr) this.showToast(msg, 3200);
       },
-      onStateChange: ({ isAiMode, ballFocused }) => {
+      onStateChange: ({ isAiMode, aiError, ballFocused }) => {
         // AI 指尖/拳头模式，或球体已聚焦时：镜头画面彻底极简，只保留单条虚线与聚焦点
         const cleanLens = isAiMode || ballFocused;
         this.dom.cameraHud.classList.toggle('is-clean-lens', cleanLens);
+        if (this.dom.camRetryAiBtn) {
+          this.dom.camRetryAiBtn.classList.toggle('is-hidden', !(isAiMode && aiError));
+        }
         if (this.dom.camFocusBtn) {
           this.dom.camFocusBtn.classList.toggle('is-hidden', isAiMode);
           this.dom.camFocusBtn.classList.toggle('is-locked', Boolean(ballFocused));
           this.dom.camFocusBtn.textContent = ballFocused ? '🎯 重新聚焦球体' : '🎯 聚焦锁定球体';
+        }
+      },
+      onLoadProgress: ({ visible, percent }) => {
+        if (this.dom.camLoadWrap) {
+          this.dom.camLoadWrap.classList.toggle('is-hidden', !visible);
+        }
+        if (this.dom.camLoadFill) {
+          this.dom.camLoadFill.style.width = `${Math.max(0, Math.min(100, percent || 0))}%`;
         }
       }
     });
@@ -507,6 +521,12 @@ class OvertossApp {
         this.cameraTracker.setTargetType(target);
       });
     });
+
+    if (this.dom.camRetryAiBtn) {
+      this.dom.camRetryAiBtn.addEventListener('click', () => {
+        this.cameraTracker.retryAiLoad();
+      });
+    }
 
     if (this.dom.camFocusBtn) {
       this.dom.camFocusBtn.addEventListener('click', () => {

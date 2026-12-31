@@ -14,6 +14,7 @@ import { KENDAMA_MAP } from '../palette.js';
 export const LAUNCH_LINE_Y = 0.80; // 镜头下端五分之一（80% 处）单条简洁虚线
 
 const MEDIAPIPE_REMOTE_FALLBACK = 'https://sadjaksl.github.io/overtoss/vendor/mediapipe/';
+const MEDIAPIPE_CACHE_NAME = 'overtoss-mediapipe-v1';
 let sharedHandLandmarkerPromise = null;
 
 function resolveMediaPipeBaseUrl() {
@@ -24,36 +25,199 @@ function resolveMediaPipeBaseUrl() {
   return MEDIAPIPE_REMOTE_FALLBACK;
 }
 
-async function loadSharedHandLandmarker() {
+function withTimeout(promise, ms, errMsg) {
+  let timer = null;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(errMsg)), ms);
+    })
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+/**
+ * 带浏览器 Cache Storage 本地持久化 + ReadableStream 实时字节进度 + 超时中断的二进制拉取器
+ */
+async function fetchBinaryWithProgress(url, { fallbackSize = 8_000_000, timeoutMs = 45_000, onBytes } = {}) {
+  // 1. 优先命中本地 Cache Storage（二次打开直接从手机磁盘秒读，免再下载 17MB）
+  try {
+    if (typeof caches !== 'undefined') {
+      const cache = await caches.open(MEDIAPIPE_CACHE_NAME);
+      const cached = await cache.match(url);
+      if (cached && cached.ok) {
+        const buf = new Uint8Array(await cached.arrayBuffer());
+        if (onBytes) onBytes(buf.byteLength, buf.byteLength);
+        return buf;
+      }
+    }
+  } catch {
+    // 隐私模式或不支持 Cache API 时直接走网络
+  }
+
+  // 2. 网络流式下载并实时汇报字节进度
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => {
+    if (controller) controller.abort();
+  }, timeoutMs);
+
+  try {
+    const res = await fetch(url, {
+      mode: 'cors',
+      cache: 'force-cache',
+      signal: controller ? controller.signal : undefined
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    const headerLen = parseInt(res.headers.get('content-length') || '0', 10);
+    const total = Number.isFinite(headerLen) && headerLen > 0 ? headerLen : fallbackSize;
+
+    let bytes;
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let loaded = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          loaded += value.byteLength;
+          if (onBytes) onBytes(loaded, Math.max(total, loaded));
+        }
+      }
+      bytes = new Uint8Array(loaded);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    } else {
+      bytes = new Uint8Array(await res.arrayBuffer());
+      if (onBytes) onBytes(bytes.byteLength, bytes.byteLength);
+    }
+
+    // 3. 写入本地 Cache Storage 供后续秒开
+    try {
+      if (typeof caches !== 'undefined') {
+        const cache = await caches.open(MEDIAPIPE_CACHE_NAME);
+        const contentType = url.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
+        await cache.put(url, new Response(bytes, { headers: { 'Content-Type': contentType } }));
+      }
+    } catch {
+      // 容量受限时静默忽略
+    }
+
+    return bytes;
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      throw new Error('模型下载超时（当前网络较慢）');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadSharedHandLandmarker(onProgress) {
   if (sharedHandLandmarkerPromise) return sharedHandLandmarkerPromise;
+
+  const report = (percent, text) => {
+    if (typeof onProgress === 'function') {
+      onProgress({ percent: Math.max(0, Math.min(100, Math.round(percent))), text });
+    }
+  };
 
   sharedHandLandmarkerPromise = (async () => {
     const baseUrl = resolveMediaPipeBaseUrl();
     if (!baseUrl) throw new Error('非浏览器环境无法加载手部骨架模型');
 
-    const vision = await import(/* @vite-ignore */ `${baseUrl}vision_bundle.mjs`);
-    const fileset = await vision.FilesetResolver.forVisionTasks(`${baseUrl}wasm`);
-    const modelAssetPath = `${baseUrl}hand_landmarker.task`;
+    report(6, '正在加载 AI 引擎脚本…');
+    const vision = await withTimeout(
+      import(/* @vite-ignore */ `${baseUrl}vision_bundle.mjs`),
+      18_000,
+      'AI 脚本加载超时'
+    );
 
-    const baseOpts = {
-      runningMode: 'VIDEO',
-      numHands: 1,
-      minHandDetectionConfidence: 0.45,
-      minHandPresenceConfidence: 0.45,
-      minTrackingConfidence: 0.45
+    const simdOk = typeof vision.FilesetResolver?.isSimdSupported === 'function'
+      ? await vision.FilesetResolver.isSimdSupported()
+      : true;
+    const wasmFlavor = simdOk ? 'wasm_internal' : 'wasm_nosimd_internal';
+    const wasmLoaderUrl = `${baseUrl}wasm/vision_${wasmFlavor}.js`;
+    const wasmBinaryUrl = `${baseUrl}wasm/vision_${wasmFlavor}.wasm`;
+    const modelUrl = `${baseUrl}hand_landmarker.task`;
+
+    // 并行流式拉取 WASM（~9.5MB）与手部骨架模型（~7.8MB），实时刷新真实进度百分比
+    const progressState = {
+      wasmLoaded: 0,
+      wasmTotal: 9_500_000,
+      modelLoaded: 0,
+      modelTotal: 7_820_000
+    };
+    const emitDownloadProgress = () => {
+      const loaded = progressState.wasmLoaded + progressState.modelLoaded;
+      const total = Math.max(1, progressState.wasmTotal + progressState.modelTotal);
+      const ratio = Math.min(1, loaded / total);
+      const pct = 10 + ratio * 76; // 10% -> 86%
+      const loadedMB = (loaded / (1024 * 1024)).toFixed(1);
+      const totalMB = (total / (1024 * 1024)).toFixed(1);
+      report(pct, `正在加载 AI 手部模型 ${Math.round(ratio * 100)}% (${loadedMB}/${totalMB}MB)…`);
     };
 
+    emitDownloadProgress();
+    const [wasmBytes, modelBytes] = await Promise.all([
+      fetchBinaryWithProgress(wasmBinaryUrl, {
+        fallbackSize: 9_500_000,
+        timeoutMs: 55_000,
+        onBytes: (l, t) => {
+          progressState.wasmLoaded = l;
+          progressState.wasmTotal = t;
+          emitDownloadProgress();
+        }
+      }),
+      fetchBinaryWithProgress(modelUrl, {
+        fallbackSize: 7_820_000,
+        timeoutMs: 55_000,
+        onBytes: (l, t) => {
+          progressState.modelLoaded = l;
+          progressState.modelTotal = t;
+          emitDownloadProgress();
+        }
+      })
+    ]);
+
+    report(90, '正在初始化手部骨架引擎…');
+    const wasmBlobUrl = URL.createObjectURL(new Blob([wasmBytes], { type: 'application/wasm' }));
     try {
-      return await vision.HandLandmarker.createFromOptions(fileset, {
-        ...baseOpts,
-        baseOptions: { modelAssetPath, delegate: 'GPU' }
-      });
-    } catch {
-      // 部分老旧手机微信 WebView 不支持 WebGL GPU Delegate，自动无缝降级为 CPU WASM
-      return await vision.HandLandmarker.createFromOptions(fileset, {
-        ...baseOpts,
-        baseOptions: { modelAssetPath, delegate: 'CPU' }
-      });
+      const customFileset = {
+        wasmLoaderPath: wasmLoaderUrl,
+        wasmBinaryPath: wasmBlobUrl
+      };
+
+      // 统一使用稳健的 CPU WASM Delegate：彻底避开 iOS Safari / 微信 WebView 的 WebGL2 GPU 永久假死 Bug
+      const landmarker = await withTimeout(
+        vision.HandLandmarker.createFromOptions(customFileset, {
+          baseOptions: {
+            modelAssetBuffer: modelBytes,
+            delegate: 'CPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.45,
+          minHandPresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45
+        }),
+        20_000,
+        'AI 引擎初始化超时'
+      );
+
+      report(100, 'AI 手部骨架已就绪');
+      return landmarker;
+    } finally {
+      URL.revokeObjectURL(wasmBlobUrl);
     }
   })().catch((err) => {
     sharedHandLandmarkerPromise = null;
@@ -302,13 +466,14 @@ export function stepStrictLineLauncher(state, { nx, ny, prevX, prevY, dt, now, l
 }
 
 export class CameraTracker {
-  constructor({ videoEl, overlayCanvas, onToss, onStatus, onStateChange }) {
+  constructor({ videoEl, overlayCanvas, onToss, onStatus, onStateChange, onLoadProgress }) {
     this.videoEl = videoEl;
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
     this.onToss = onToss || (() => {});
     this.onStatus = onStatus || (() => {});
     this.onStateChange = onStateChange || (() => {});
+    this.onLoadProgress = onLoadProgress || (() => {});
 
     this.procW = 120;
     this.procH = 90;
@@ -330,6 +495,7 @@ export class CameraTracker {
     this.aiError = null;
     this._lastVideoTime = -1;
     this._lastDetectTs = 0;
+    this._lastInferAt = 0;
 
     // 球体追色态
     this.ballFocused = false;
@@ -359,6 +525,7 @@ export class CameraTracker {
       targetType: this.targetType,
       isAiMode: this.isAiMode(),
       aiLoading: this.aiLoading,
+      aiError: Boolean(this.aiError),
       ready: this.isTrackingReady(),
       ballFocused: this.ballFocused,
       armed: this.launchState.armed
@@ -405,9 +572,10 @@ export class CameraTracker {
   _updateReadyStatus() {
     if (this.isAiMode()) {
       if (this.aiLoading) {
-        this.onStatus('正在加载 AI 手部骨架模型（首次约 3 秒，之后秒开）…');
+        this.onStatus('正在加载 AI 手部骨架模型（首次下载后将本地缓存秒开）…');
       } else if (this.aiError) {
-        this.onStatus('AI 模型加载失败，可切「🔴 球体」追色或检查网络后重试', true);
+        const reason = this.aiError.message ? `（${this.aiError.message}）` : '';
+        this.onStatus(`AI 加载失败${reason}，可点下方重试或先切「🔴 球体」`, true);
       } else if (this.targetType === 'fingertip') {
         this.onStatus('AI 指尖已就绪：食指先放底线下方上膛，往上挥过虚线发 1 球');
       } else {
@@ -420,10 +588,18 @@ export class CameraTracker {
     }
   }
 
+  async retryAiLoad() {
+    sharedHandLandmarkerPromise = null;
+    this.handLandmarker = null;
+    this.aiError = null;
+    return this._ensureAiReady();
+  }
+
   async _ensureAiReady() {
     if (this.handLandmarker) {
       this.aiLoading = false;
       this.aiError = null;
+      this.onLoadProgress({ visible: false, percent: 100 });
       this._emitState();
       this._updateReadyStatus();
       return true;
@@ -432,14 +608,20 @@ export class CameraTracker {
     const token = this._sessionToken;
     this.aiLoading = true;
     this.aiError = null;
+    this.onLoadProgress({ visible: true, percent: 4 });
     this._emitState();
     this._updateReadyStatus();
 
     try {
-      const landmarker = await loadSharedHandLandmarker();
+      const landmarker = await loadSharedHandLandmarker(({ percent, text }) => {
+        if (token !== this._sessionToken) return;
+        this.onLoadProgress({ visible: true, percent });
+        if (text) this.onStatus(text);
+      });
       if (token !== this._sessionToken) return false;
       this.handLandmarker = landmarker;
       this.aiLoading = false;
+      this.onLoadProgress({ visible: false, percent: 100 });
       this._emitState();
       this._updateReadyStatus();
       return true;
@@ -447,6 +629,7 @@ export class CameraTracker {
       if (token !== this._sessionToken) return false;
       this.aiLoading = false;
       this.aiError = err;
+      this.onLoadProgress({ visible: false, percent: 0 });
       this._emitState();
       this._updateReadyStatus();
       return false;
@@ -627,13 +810,14 @@ export class CameraTracker {
       return;
     }
 
-    // 同一帧视频不重复跑推理，省电且避免 MediaPipe 重复时间戳报错
+    // 手机 CPU WASM 节流至 ~24fps（40ms 间隔），顺滑跟手且不卡死浏览器主线程
     let tracked = null;
     let processedNewFrame = false;
     if (this.isAiMode()) {
       const vt = this.videoEl.currentTime;
-      if (vt !== this._lastVideoTime) {
+      if (vt !== this._lastVideoTime && now - this._lastInferAt >= 40) {
         this._lastVideoTime = vt;
+        this._lastInferAt = now;
         processedNewFrame = true;
         const detectTs = Math.max(this._lastDetectTs + 1, Math.round(now));
         this._lastDetectTs = detectTs;

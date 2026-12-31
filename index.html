@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>叠抛 OVERTOSS · 剑玉重力叠印</title>
-  <link rel="stylesheet" href="./src/styles.css" />
+  <link rel="stylesheet" href="./src/styles.css?v=10" />
 </head>
 <body>
   <div class="app-shell">
@@ -203,6 +203,10 @@
         <button class="hud-seg-btn cam-target-btn" data-target="fist" type="button">✊ 拳头</button>
         <button class="hud-seg-btn cam-target-btn" data-target="ball" type="button">🔴 球体</button>
       </div>
+      <div id="camLoadWrap" class="motion-meter-track is-hidden" aria-label="AI 模型下载进度">
+        <div id="camLoadFill" class="motion-meter-fill"></div>
+      </div>
+      <button id="camRetryAiBtn" class="hud-focus-btn is-hidden" type="button">🔄 重试加载 AI 模型</button>
       <button id="camFocusBtn" class="hud-focus-btn is-hidden" type="button">🎯 聚焦锁定球体</button>
       <p id="camStatusText" class="hud-note">正在准备 AI 手部识别…</p>
       <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
@@ -266,6 +270,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/js/main.js"></script>
+  <script type="module" src="./src/js/main.js?v=10"></script>
 </body>
 </html>

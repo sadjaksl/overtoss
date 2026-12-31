@@ -50,12 +50,12 @@ export function buildStandalone() {
   new vm.Script(bundledJs, { filename: 'overtoss-standalone-bundle.js' });
 
   let singleHtml = html.replace(
-    /<link\s+rel="stylesheet"\s+href="\.\/src\/styles\.css"\s*\/?>/,
+    /<link\s+rel="stylesheet"\s+href="\.\/src\/styles\.css(?:\?[^"]*)?"\s*\/?>/,
     `<style>\n${css}\n  </style>`
   );
 
   singleHtml = singleHtml.replace(
-    /<script\s+type="module"\s+src="\.\/src\/js\/main\.js"><\/script>/,
+    /<script\s+type="module"\s+src="\.\/src\/js\/main\.js(?:\?[^"]*)?"><\/script>/,
     `<script>\n${bundledJs}\n  </script>`
   );
 
