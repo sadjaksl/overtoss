@@ -12,7 +12,7 @@ import {
 } from '../src/js/palette.js';
 import { OvertossEngine, mapForceToCanvasTarget, mapPlanarFlickToGridTarget } from '../src/js/engine.js';
 import { ArchiveStore } from '../src/js/archive.js';
-import { evaluateCameraTrigger, LAUNCH_LINE_Y } from '../src/js/inputs/cameraTracker.js';
+import { evaluateCameraApex, LAUNCH_LINE_Y, mapApexYToForceNorm } from '../src/js/inputs/cameraTracker.js';
 import {
   SENSITIVITY_THRESHOLDS,
   normalizeMotionForce,
@@ -160,61 +160,63 @@ test('单文件打包产物零外链且内联脚本通过语法检查', () => {
   assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: path.basename(outputFile) }));
 });
 
-test('摄像头追球「过线即发」与「快速上抛脉冲」触发判定准确且遵守冷却', () => {
-  // 1. 从起抛线下方向上越过起抛线 -> 准确触发 cross-line
-  const crossed = evaluateCameraTrigger({
-    prevY: LAUNCH_LINE_Y + 0.08,
-    currY: LAUNCH_LINE_Y - 0.03,
-    vy: -0.65,
-    wasBelowLine: true,
-    belowAgeMs: 220,
-    risingFrames: 1,
-    peakVy: -0.65,
+test('摄像头下端 1/5 起抛线（80%）与最高点（Apex）1:1 触发判定准确且遵守冷却', () => {
+  assert.equal(LAUNCH_LINE_Y, 0.80);
+
+  // 1. 刚越过 80% 底线到达 0.72 即回落 -> 触发 apex-turn 且 forceNorm 很低（落画布底部）
+  const lowApex = evaluateCameraApex({
+    flight: { startAt: 1000, apexX: 0.25, apexY: 0.72, apexAt: 1080 },
+    currY: 0.76,
+    vy: 0.22,
+    now: 1120,
     cooldownPassed: true
   });
-  assert.equal(crossed.fired, true);
-  assert.equal(crossed.reason, 'cross-line');
-  assert.ok(crossed.energy >= 0.45 && crossed.energy <= 1);
+  assert.equal(lowApex.fired, true);
+  assert.equal(lowApex.reason, 'apex-turn');
+  assert.ok(lowApex.forceNorm < 0.15, `Low apex should produce low forceNorm, got ${lowApex.forceNorm}`);
 
-  // 2. 冷却期内禁止重复误触发
-  const blocked = evaluateCameraTrigger({
-    prevY: LAUNCH_LINE_Y + 0.08,
-    currY: LAUNCH_LINE_Y - 0.03,
+  // 2. 抛到镜头正中（0.43）后悬停 180ms -> 触发 apex-hover 且 forceNorm ≈ 0.50（落画布中央）
+  const midApex = evaluateCameraApex({
+    flight: { startAt: 2000, apexX: 0.5, apexY: 0.43, apexAt: 2120 },
+    currY: 0.43,
+    vy: 0.0,
+    now: 2300,
+    cooldownPassed: true
+  });
+  assert.equal(midApex.fired, true);
+  assert.equal(midApex.reason, 'apex-hover');
+  assert.ok(midApex.forceNorm > 0.45 && midApex.forceNorm < 0.55, `Mid apex forceNorm=${midApex.forceNorm}`);
+
+  // 3. 抛到镜头顶部（0.08）-> 立即触发 top-edge 且 forceNorm = 1.0（直达画布最上方）
+  const topApex = evaluateCameraApex({
+    flight: { startAt: 3000, apexX: 0.8, apexY: 0.08, apexAt: 3110 },
+    currY: 0.08,
     vy: -0.9,
-    wasBelowLine: true,
-    belowAgeMs: 120,
-    risingFrames: 3,
-    peakVy: -1.1,
+    now: 3110,
+    cooldownPassed: true
+  });
+  assert.equal(topApex.fired, true);
+  assert.equal(topApex.reason, 'top-edge');
+  assert.equal(topApex.forceNorm, 1);
+
+  // 4. 冷却期内禁止重复触发，且还在继续向上爬升中途（未回落未悬停未触顶）不提前发射
+  const blocked = evaluateCameraApex({
+    flight: { startAt: 4000, apexX: 0.5, apexY: 0.5, apexAt: 4080 },
+    currY: 0.55,
+    vy: 0.3,
+    now: 4120,
     cooldownPassed: false
   });
   assert.equal(blocked.fired, false);
 
-  // 3. 向下回落动作不触发
-  const falling = evaluateCameraTrigger({
-    prevY: LAUNCH_LINE_Y - 0.04,
-    currY: LAUNCH_LINE_Y + 0.06,
-    vy: 0.72,
-    wasBelowLine: true,
-    belowAgeMs: 300,
-    risingFrames: 0,
-    peakVy: 0,
+  const stillClimbing = evaluateCameraApex({
+    flight: { startAt: 5000, apexX: 0.5, apexY: 0.55, apexAt: 5060 },
+    currY: 0.55,
+    vy: -0.65,
+    now: 5060,
     cooldownPassed: true
   });
-  assert.equal(falling.fired, false);
-
-  // 4. 在画面上部做快速上抛脉冲并在顶点减速 -> 触发 fast-impulse
-  const impulse = evaluateCameraTrigger({
-    prevY: 0.28,
-    currY: 0.24,
-    vy: -0.2,
-    wasBelowLine: false,
-    belowAgeMs: 9999,
-    risingFrames: 3,
-    peakVy: -1.1,
-    cooldownPassed: true
-  });
-  assert.equal(impulse.fired, true);
-  assert.equal(impulse.reason, 'fast-impulse');
+  assert.equal(stillClimbing.fired, false);
 });
 
 test('瞬发平面甩抛 1~9 九宫格全区域落点与摄像头速度全高映射精准', () => {
@@ -256,33 +258,14 @@ test('瞬发平面甩抛 1~9 九宫格全区域落点与摄像头速度全高映
   assert.ok(leftDir < -0.5);
   assert.equal(mirrored, -leftDir);
 
-  // 3. 摄像头慢抬手过线 -> 落在画布下部；快抛过线 -> 落在画布上部
-  const camGentle = evaluateCameraTrigger({
-    prevY: LAUNCH_LINE_Y + 0.05,
-    currY: LAUNCH_LINE_Y - 0.01,
-    vy: -0.18,
-    wasBelowLine: true,
-    belowAgeMs: 200,
-    risingFrames: 1,
-    peakVy: -0.18,
-    cooldownPassed: true
-  });
-  const camFast = evaluateCameraTrigger({
-    prevY: LAUNCH_LINE_Y + 0.08,
-    currY: LAUNCH_LINE_Y - 0.06,
-    vy: -1.65,
-    wasBelowLine: true,
-    belowAgeMs: 120,
-    risingFrames: 2,
-    peakVy: -1.65,
-    cooldownPassed: true
-  });
-  assert.equal(camGentle.fired, true);
-  assert.equal(camFast.fired, true);
-  const camGentleTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.2, forceNorm: camGentle.forceNorm });
-  const camFastTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.8, forceNorm: camFast.forceNorm });
-  assert.ok(camGentleTarget.targetY > H * 0.74, `Camera gentle toss should land near bottom, got y=${camGentleTarget.targetY}`);
-  assert.ok(camFastTarget.targetY < H * 0.20, `Camera fast toss should land near top, got y=${camFastTarget.targetY}`);
+  // 3. 摄像头 80% 底线以上最高点 1:1 映射：低顶点 -> 画布底部；中顶点 -> 画布中央；高顶点 -> 画布顶部
+  const camLowTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.2, forceNorm: mapApexYToForceNorm(0.74) });
+  const camMidTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5, forceNorm: mapApexYToForceNorm(0.43) });
+  const camTopTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.8, forceNorm: mapApexYToForceNorm(0.10) });
+  assert.ok(camLowTarget.targetY > H * 0.78, `Camera low apex should land near bottom, got y=${camLowTarget.targetY}`);
+  assert.ok(camMidTarget.targetY > H * 0.42 && camMidTarget.targetY < H * 0.58, `Camera mid apex y=${camMidTarget.targetY}`);
+  assert.ok(camTopTarget.targetY < H * 0.18, `Camera high apex should land near top, got y=${camTopTarget.targetY}`);
+  assert.ok(camLowTarget.targetX < W * 0.30 && camTopTarget.targetX > W * 0.70);
 });
 
 test('瞬发体感首半波积分免疫急停回刹反向力，且防回手冷却生效', async () => {

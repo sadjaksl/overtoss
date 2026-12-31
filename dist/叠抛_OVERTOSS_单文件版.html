@@ -1543,7 +1543,7 @@ button {
     <div id="camPreviewWrap" class="cam-preview-wrap" title="展开时点画面取色 · 小窗时按住拖动或轻点展开">
       <video id="camVideo" autoplay playsinline muted></video>
       <canvas id="camOverlay" width="260" height="195"></canvas>
-      <span id="camTapTip" class="cam-tap-tip">挥手过线即抛 · 点画面可锁定球色</span>
+      <span id="camTapTip" class="cam-tap-tip">底部 1/5 为起抛线 · 点画面可锁定球色</span>
       <!-- 迷你小窗专属浮层按钮 -->
       <button id="camMiniHideBtn" class="pip-mini-close" type="button" aria-label="隐藏小窗">×</button>
       <span class="pip-mini-pill">拖动移位 · 轻点展开</span>
@@ -3344,12 +3344,13 @@ class SoundEngine {
 
 /* ---- src/js/inputs/cameraTracker.js ---- */
 /**
- * 叠抛 OVERTOSS — 直观可视化摄像头追球引擎（双栖稳定版）
- * 1) 追动态（默认）：零门槛，对着镜头抬手或抛任意小物冲过「虚线起抛线」即刻发射！内置手持防抖过滤
- * 2) 追球色：点按画面中的实体剑玉球即可锁定球色，同样支持过线发射与快抛脉冲双触发
- * 3) 叠加高清 HUD：实时追踪光标、轨迹拖尾、起抛虚线区与触发闪光反馈，支持隐藏预览窗后继续后台追踪
+ * 叠抛 OVERTOSS — 直观可视化摄像头追球引擎（下端 1/5 起抛线 + 最高点 1:1 全画布映射版）
+ * 1) 阈值起抛线位于镜头下端五分之一（80% 高度处），上方整整 80% 空间作为精准指挥区
+ * 2) 物体或手从底线下方越过 80% 起抛线后，实时追踪其到达的最高点 (apexX, apexY)：
+ *    刚过线即回落 -> 落画布底部；抛到镜头中部 -> 落画布正中；抛到镜头顶部 -> 直达画布顶部；左右 1:1 随动
+ * 3) 同时支持「挥手/追动态（内置手持防抖）」与「点球追色（HSV 选色）」双模式与前后摄切换
  */
-const LAUNCH_LINE_Y = 0.50; // 画面正中 50% 处为直观起抛线，上下留足空间精准区分轻/重抛
+const LAUNCH_LINE_Y = 0.80; // 镜头下端五分之一（80% 高度处）为起抛阈值线
 
 function rgbToHsv(r, g, b) {
   const rn = r / 255;
@@ -3375,46 +3376,67 @@ function hueDiff(h1, h2) {
 }
 
 /**
- * 纯函数触发判定器（抽离以便 Node 单元测试验证过线触发、快抛脉冲与全画幅力度分级）
+ * 将镜头追踪区（0.08 ~ 0.78）内到达的最高点纵坐标 apexY 线性 1:1 映射为 forceNorm ∈ [0, 1]：
+ * - apexY ≈ 0.75（刚越过下端 1/5 线就回落）-> forceNorm ≈ 0.04（画布最下方）
+ * - apexY ≈ 0.43（抛到镜头正中）-> forceNorm ≈ 0.50（画布正中央）
+ * - apexY <= 0.08（抛到镜头最顶端）-> forceNorm = 1.00（画布最上方）
  */
-function evaluateCameraTrigger({
-  prevY,
+function mapApexYToForceNorm(apexY) {
+  if (!Number.isFinite(apexY)) return 0.5;
+  const topBound = 0.08;
+  const bottomBound = LAUNCH_LINE_Y - 0.02; // 0.78
+  const raw = (bottomBound - apexY) / (bottomBound - topBound);
+  return Math.max(0, Math.min(1, raw));
+}
+
+/**
+ * 纯函数顶点落点判定器（供实时循环与 Node 单元测试共同使用）：
+ * 给定飞行态（越过 80% 线后的最高点记录）与当前帧状态，判断是否到达最高点并应发射
+ */
+function evaluateCameraApex({
+  flight,
   currY,
   vy,
-  wasBelowLine,
-  belowAgeMs,
-  risingFrames,
-  peakVy,
+  now,
   cooldownPassed
 }) {
-  if (!cooldownPassed) return { fired: false, forceNorm: 0, energy: 0, reason: null };
+  if (!cooldownPassed || !flight) {
+    return { fired: false, forceNorm: 0, energy: 0, reason: null };
+  }
 
-  const computeForce = (upSpeed) => {
-    // 慢抬手/轻抛 (|v| ≈ 0.16) -> forceNorm ≈ 0.04（画布中下部）
-    // 中速抛起 (|v| ≈ 0.80) -> forceNorm ≈ 0.50（画布正中）
-    // 快速大力上抛 (|v| >= 1.52) -> forceNorm = 1.0（画布顶部）
-    const raw = (upSpeed - 0.12) / 1.38;
-    const clamped = Math.max(0, Math.min(1, raw));
-    return Math.pow(clamped, 0.86);
+  const minClimbReached = flight.apexY <= LAUNCH_LINE_Y - 0.025;
+  if (!minClimbReached) {
+    return { fired: false, forceNorm: 0, energy: 0, reason: null };
+  }
+
+  const elapsed = now - flight.startAt;
+  const sinceApex = now - flight.apexAt;
+
+  let reason = null;
+  if (flight.apexY <= 0.09) {
+    reason = 'top-edge';
+  } else if (vy > 0.08 || currY > flight.apexY + 0.032) {
+    reason = 'apex-turn';
+  } else if (sinceApex >= 165 && vy > -0.06) {
+    reason = 'apex-hover';
+  } else if (elapsed >= 720) {
+    reason = 'apex-timeout';
+  }
+
+  if (!reason) {
+    return { fired: false, forceNorm: 0, energy: 0, reason: null };
+  }
+
+  const forceNorm = mapApexYToForceNorm(flight.apexY);
+  const energy = 0.42 + forceNorm * 0.54;
+  return {
+    fired: true,
+    forceNorm,
+    energy,
+    apexX: flight.apexX,
+    apexY: flight.apexY,
+    reason
   };
-
-  // 方式 A：直观过线触发（支持极轻缓抬手过线落画布下方，也支持高速抛球直达画布上方）
-  const crossedUp = wasBelowLine && belowAgeMs <= 950 && prevY > LAUNCH_LINE_Y - 0.02 && currY <= LAUNCH_LINE_Y;
-  if (crossedUp && vy < -0.10) {
-    const upSpeed = Math.max(Math.abs(vy), Math.abs(peakVy || 0) * 0.92);
-    const forceNorm = computeForce(upSpeed);
-    const energy = 0.42 + forceNorm * 0.54;
-    return { fired: true, forceNorm, energy, reason: 'cross-line' };
-  }
-
-  // 方式 B：快速上抛脉冲（即便起始位置已在画面偏上方，快速向上抛也能触发）
-  if (risingFrames >= 2 && peakVy < -0.52 && vy > peakVy * 0.45) {
-    const forceNorm = computeForce(Math.abs(peakVy));
-    const energy = 0.42 + forceNorm * 0.54;
-    return { fired: true, forceNorm, energy, reason: 'fast-impulse' };
-  }
-
-  return { fired: false, forceNorm: 0, energy: 0, reason: null };
 }
 class CameraTracker {
   constructor({ videoEl, overlayCanvas, onToss, onStatus, onActivity }) {
@@ -3445,15 +3467,16 @@ class CameraTracker {
     this.smoothX = null;
     this.smoothY = null;
     this.lastFrameTime = 0;
-    this.risingPeakVy = 0;
-    this.risingVx = 0;
     this.risingFrames = 0;
     this.cooldownUntil = 0;
     this.lastBelowTime = 0;
     this.wasBelowLine = false;
+    this.flight = null; // { startAt, apexX, apexY, apexAt }
+    this.lostFrames = 0;
     this.lastDetectedPos = null;
     this.trail = [];
     this.flashUntil = 0;
+    this.lastFiredApex = null;
     this.tapRipple = null;
     this.shakeNoticeUntil = 0;
   }
@@ -3465,11 +3488,13 @@ class CameraTracker {
     this.smoothY = null;
     this.risingFrames = 0;
     this.wasBelowLine = false;
+    this.flight = null;
+    this.lostFrames = 0;
     this.trail = [];
     this.onStatus(
       this.mode === 'color'
-        ? '追球色：点球取色 · 轻抛落下方、快抛落上方、左右位置控落点'
-        : '追动态：轻抬手落下方 · 快上抛落上方 · 左右位置控落点'
+        ? '追球色：点球取色 · 越过底线后抛到镜头哪一高度就落画布哪'
+        : '追动态：从底部虚线往上抬手或抛球，最高点即画布落点'
     );
   }
 
@@ -3519,7 +3544,7 @@ class CameraTracker {
     this.targetHex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
     this.mode = 'color';
     this.tapRipple = { nx: normX, ny: normY, hex: this.targetHex, until: performance.now() + 750 };
-    this.onStatus('已锁定球色！把球从虚线下方往上抛即可发射');
+    this.onStatus('已锁定球色！从底部虚线往上抛，最高点就是画布落点');
     return this.targetHex;
   }
 
@@ -3562,7 +3587,6 @@ class CameraTracker {
       }
     }
 
-    // 若授权等待期间已切换到其他模式，立即释放刚拿到的视频流防止泄漏
     if (token !== this._sessionToken) {
       if (acquiredStream) {
         for (const track of acquiredStream.getTracks()) track.stop();
@@ -3587,11 +3611,13 @@ class CameraTracker {
     this.smoothY = null;
     this.trail = [];
     this.wasBelowLine = false;
+    this.flight = null;
+    this.lostFrames = 0;
     this.lastFrameTime = performance.now();
     this.onStatus(
       this.mode === 'color'
-        ? '追球色就绪：点球取色 · 轻抛落下方、快抛落上方'
-        : '追动态就绪：轻抬手落下方 · 快抛落上方 · 左右随手瞄准'
+        ? '追球色就绪：从底部虚线往上抛，最高点即画布落点'
+        : '追动态就绪：越过底部虚线，抬/抛到多高就落画布多高'
     );
 
     this._loop();
@@ -3623,8 +3649,31 @@ class CameraTracker {
     }
     this.prevGray = null;
     this.lastDetectedPos = null;
+    this.flight = null;
+    this.lostFrames = 0;
     this.trail = [];
     this.onActivity(0);
+  }
+
+  _fireFromApex(apexX, apexY, now) {
+    const forceNorm = mapApexYToForceNorm(apexY);
+    const energy = 0.42 + forceNorm * 0.54;
+    this.cooldownUntil = now + 560;
+    this.flashUntil = now + 380;
+    this.lastFiredApex = { nx: apexX, ny: apexY, until: now + 550 };
+    this.flight = null;
+    this.wasBelowLine = false;
+    this.risingFrames = 0;
+    this.lostFrames = 0;
+
+    this.onToss({
+      normX: apexX,
+      normY: apexY,
+      vx: 0,
+      vy: -forceNorm,
+      forceNorm,
+      energy
+    });
   }
 
   _loop() {
@@ -3646,93 +3695,119 @@ class CameraTracker {
     const mirror = this.facingMode === 'user';
 
     if (detected && detected.cameraShake) {
-      // 整屏抖动（手机本身晃动）：忽略触发避免误判或质心拉偏
       this.risingFrames = 0;
-      this.risingPeakVy = 0;
       if (now > this.shakeNoticeUntil) {
         this.shakeNoticeUntil = now + 1500;
-        this.onStatus('画面微晃，稳住手机再抬手/抛球过线会更准');
+        this.onStatus('画面微晃，稳住手机再抬手/抛球会更准');
       }
-      this.onActivity(0.12);
+      this.onActivity(0.1);
       this._drawOverlay(mirror, now);
       return;
     }
 
     if (detected) {
+      this.lostFrames = 0;
       const nx = mirror ? 1 - detected.nx : detected.nx;
       const ny = detected.ny;
 
       if (this.smoothX == null) {
         this.smoothX = nx;
         this.smoothY = ny;
+        if (ny > LAUNCH_LINE_Y - 0.02) {
+          this.wasBelowLine = true;
+          this.lastBelowTime = now;
+        }
       } else {
-        const prevX = this.smoothX;
         const prevY = this.smoothY;
-        const alpha = 0.52;
+        const alpha = 0.56;
         this.smoothX += (nx - this.smoothX) * alpha;
         this.smoothY += (ny - this.smoothY) * alpha;
 
-        const vx = (this.smoothX - prevX) / dt;
         const vy = (this.smoothY - prevY) / dt; // 向上为负
 
-        if (this.smoothY > LAUNCH_LINE_Y + 0.03) {
+        if (this.smoothY >= LAUNCH_LINE_Y - 0.015) {
           this.wasBelowLine = true;
           this.lastBelowTime = now;
         }
 
-        if (vy < -0.35) {
+        if (vy < -0.18) {
           this.risingFrames += 1;
-          this.risingPeakVy = Math.min(this.risingPeakVy, vy);
-          this.risingVx = this.risingVx * 0.55 + vx * 0.45;
-        } else if (vy > 0.25) {
+        } else if (vy > 0.14) {
           this.risingFrames = 0;
-          this.risingPeakVy = 0;
         }
 
-        // 实时高度/速度进度反馈
-        const proximity = Math.max(0, Math.min(1, (0.85 - this.smoothY) / 0.55));
-        this.onActivity(Math.max(proximity * 0.85, Math.min(1, Math.abs(Math.min(0, vy)) / 1.4)));
+        // 实时高度进度条：越往上抛进度条越满，与画布落点高度一一对应
+        this.onActivity(this.smoothY <= LAUNCH_LINE_Y ? mapApexYToForceNorm(this.smoothY) : 0.04);
 
-        const result = evaluateCameraTrigger({
-          prevY,
-          currY: this.smoothY,
-          vy,
-          wasBelowLine: this.wasBelowLine,
-          belowAgeMs: now - this.lastBelowTime,
-          risingFrames: this.risingFrames,
-          peakVy: this.risingPeakVy,
-          cooldownPassed: now >= this.cooldownUntil
-        });
+        const cooldownPassed = now >= this.cooldownUntil;
 
-        if (result.fired) {
-          this.cooldownUntil = now + 560;
-          this.flashUntil = now + 380;
-          this.wasBelowLine = false;
-          this.risingFrames = 0;
-          const fireVx = this.risingVx;
-          this.risingPeakVy = 0;
-          this.risingVx = 0;
+        // 1. 尚未进入追踪飞行态时，检测是否从底部 80% 线越线上抛（或在上方重新发起明显上抛）
+        if (!this.flight && cooldownPassed) {
+          const crossedFromBottom =
+            this.wasBelowLine &&
+            now - this.lastBelowTime <= 1300 &&
+            prevY > LAUNCH_LINE_Y - 0.03 &&
+            this.smoothY <= LAUNCH_LINE_Y &&
+            vy < -0.06;
 
-          this.onToss({
-            normX: this.smoothX,
-            normY: this.smoothY,
-            vx: fireVx,
-            vy: -result.forceNorm,
-            forceNorm: result.forceNorm,
-            energy: result.energy
+          const freshRiseAbove =
+            this.risingFrames >= 2 &&
+            this.smoothY < LAUNCH_LINE_Y - 0.03 &&
+            vy < -0.26;
+
+          if (crossedFromBottom || freshRiseAbove) {
+            this.flight = {
+              startAt: now,
+              apexX: this.smoothX,
+              apexY: this.smoothY,
+              apexAt: now
+            };
+          }
+        }
+
+        // 2. 已进入追踪飞行态：持续更新到达的最高点，并在回落/停顿/触顶瞬间按最高点发射
+        if (this.flight) {
+          if (this.smoothY < this.flight.apexY) {
+            this.flight.apexY = this.smoothY;
+            this.flight.apexX = this.smoothX;
+            this.flight.apexAt = now;
+          } else if (this.smoothY <= this.flight.apexY + 0.025 && Math.abs(vy) < 0.25) {
+            // 顶点附近水平微移同步跟手
+            this.flight.apexX = this.flight.apexX * 0.65 + this.smoothX * 0.35;
+          }
+
+          const res = evaluateCameraApex({
+            flight: this.flight,
+            currY: this.smoothY,
+            vy,
+            now,
+            cooldownPassed
           });
+
+          if (res.fired) {
+            this._fireFromApex(res.apexX, res.apexY, now);
+          }
         }
       }
 
       this.lastDetectedPos = { nx: this.smoothX, ny: this.smoothY, weight: detected.weight };
       this.trail.push({ nx: this.smoothX, ny: this.smoothY, t: now });
-      if (this.trail.length > 10) this.trail.shift();
+      if (this.trail.length > 12) this.trail.shift();
     } else {
+      // 目标消失（例如实体球用力抛出了镜头顶端，或手在目标高度瞬间停稳导致帧差归零）：
+      // 若此时正处于越线后的上升追踪态，直接按已记录的最高点发射！
       this.risingFrames = 0;
-      this.risingPeakVy = 0;
       this.lastDetectedPos = null;
+      this.lostFrames += 1;
+
+      if (this.flight && this.lostFrames >= 2 && now >= this.cooldownUntil && this.flight.apexY <= LAUNCH_LINE_Y - 0.025) {
+        this._fireFromApex(this.flight.apexX, this.flight.apexY, now);
+      } else if (this.lostFrames >= 8) {
+        this.flight = null;
+      }
+
       this.onActivity(0);
-      if (this.trail.length > 0 && now - this.trail[this.trail.length - 1].t > 260) {
+      if (this.trail.length > 0 && now - this.trail[this.trail.length - 1].t > 280) {
         this.trail = [];
       }
     }
@@ -3796,27 +3871,24 @@ class CameraTracker {
         const diff = Math.abs(gray[idx] - this.prevGray[idx]);
         if (diff > 24) {
           changedPixels += 1;
-          // 轻微偏向画面中上/挥手前沿区域，让抬手过线更跟手
-          const w = diff;
-          sumX += x * w;
-          sumY += y * w;
-          sumW += w;
+          sumX += x * diff;
+          sumY += y * diff;
+          sumW += diff;
         }
       }
     }
 
     this.prevGray = gray;
 
-    // 手持防抖：如果超过 46% 的画面同时大幅变动，多半是手机自身在剧烈晃动
     if (sampledPixels > 0 && changedPixels / sampledPixels > 0.46) {
       return { cameraShake: true };
     }
 
-    if (sumW < 1350) return null;
+    if (sumW < 1200) return null;
     return {
       nx: (sumX / sumW) / this.procW,
       ny: (sumY / sumW) / this.procH,
-      weight: Math.min(1, sumW / 15000)
+      weight: Math.min(1, sumW / 14000)
     };
   }
 
@@ -3834,14 +3906,33 @@ class CameraTracker {
     const lineY = Math.round(h * LAUNCH_LINE_Y);
     const isFlashing = now < this.flashUntil;
 
-    // 1. 顶部“发射触发区”轻柔和底光
     ctx.save();
-    ctx.fillStyle = isFlashing ? 'rgba(242, 142, 112, 0.34)' : 'rgba(242, 142, 112, 0.12)';
-    ctx.fillRect(0, 0, w, lineY);
 
-    // 2. 醒目水平虚线起抛线
-    ctx.strokeStyle = isFlashing ? '#FFD36B' : 'rgba(255, 255, 255, 0.92)';
-    ctx.lineWidth = isFlashing ? 3 : 2;
+    // 1. 底部 1/5 待机起抛区轻柔暗底，突出上方整块 80% 指挥区
+    ctx.fillStyle = 'rgba(20, 18, 16, 0.28)';
+    ctx.fillRect(0, lineY, w, h - lineY);
+
+    if (isFlashing) {
+      ctx.fillStyle = 'rgba(242, 142, 112, 0.20)';
+      ctx.fillRect(0, 0, w, lineY);
+    }
+
+    // 2. 上方 80% 指挥区内的淡淡上/中/下参考分界线，辅助一眼瞄准画布高/中/低
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 5]);
+    const band1 = Math.round(h * 0.28);
+    const band2 = Math.round(h * 0.54);
+    ctx.beginPath();
+    ctx.moveTo(8, band1);
+    ctx.lineTo(w - 8, band1);
+    ctx.moveTo(8, band2);
+    ctx.lineTo(w - 8, band2);
+    ctx.stroke();
+
+    // 3. 镜头下端五分之一（80%）醒目起抛阈值线
+    ctx.strokeStyle = isFlashing ? '#FFD36B' : 'rgba(255, 255, 255, 0.94)';
+    ctx.lineWidth = isFlashing ? 3 : 2.2;
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
     ctx.moveTo(6, lineY);
@@ -3849,15 +3940,15 @@ class CameraTracker {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 3. 线旁简明提示文字（在迷你小窗与展开窗下都清晰易读）
-    ctx.font = '600 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+    // 4. 底线提示胶囊（位于虚线上方紧贴，不遮挡中上部指挥区）
+    ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
-    const labelText = isFlashing ? '✨ 已发射叠印!' : '↑ 挥手 / 抛球过线发射';
-    ctx.fillStyle = 'rgba(26, 22, 20, 0.58)';
-    const pillW = Math.min(w - 16, 158);
+    const labelText = isFlashing ? '✨ 已按最高点落印!' : '↑ 越过底线 · 最高点即落点';
+    ctx.fillStyle = 'rgba(26, 22, 20, 0.62)';
+    const pillW = Math.min(w - 16, 166);
     const px = (w - pillW) / 2;
-    const py = Math.max(6, lineY - 24);
-    const ph = 19;
+    const py = Math.max(6, lineY - 23);
+    const ph = 18;
     const pr = 9;
     ctx.beginPath();
     ctx.moveTo(px + pr, py);
@@ -3872,9 +3963,9 @@ class CameraTracker {
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = isFlashing ? '#FFE8A3' : '#FFFFFF';
-    ctx.fillText(labelText, w / 2, py + 13);
+    ctx.fillText(labelText, w / 2, py + 12.5);
 
-    // 4. 实时追踪拖尾与高亮圆点
+    // 5. 实时追踪拖尾
     for (let i = 0; i < this.trail.length; i++) {
       const pt = this.trail[i];
       const ratio = (i + 1) / this.trail.length;
@@ -3886,24 +3977,50 @@ class CameraTracker {
     }
     ctx.globalAlpha = 1;
 
+    // 6. 追踪飞行态当前最高点瞄准准星
+    if (this.flight) {
+      const ax = this.flight.apexX * w;
+      const ay = this.flight.apexY * h;
+      ctx.strokeStyle = '#FFE8A3';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ax, ay, 9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 7. 刚发射时的最高点扩散涟漪反馈
+    if (this.lastFiredApex && now < this.lastFiredApex.until) {
+      const remain = (this.lastFiredApex.until - now) / 550;
+      const fx = this.lastFiredApex.nx * w;
+      const fy = this.lastFiredApex.ny * h;
+      ctx.strokeStyle = '#FFD36B';
+      ctx.globalAlpha = remain;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 8 + (1 - remain) * 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // 8. 当前追踪质心点
     if (this.lastDetectedPos) {
       const x = this.lastDetectedPos.nx * w;
       const y = this.lastDetectedPos.ny * h;
-      const r = 11 + this.lastDetectedPos.weight * 10;
+      const r = 10 + this.lastDetectedPos.weight * 9;
 
       ctx.strokeStyle = this.mode === 'color' ? this.targetHex : '#F28E70';
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.arc(x, y, 3.6, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 5. 点按取色反馈光圈
+    // 9. 点按取色反馈光圈
     if (this.tapRipple && now < this.tapRipple.until) {
       const remain = (this.tapRipple.until - now) / 750;
       const rx = this.tapRipple.nx * w;
@@ -5114,23 +5231,23 @@ class OvertossApp {
     this.cameraTracker = new CameraTracker({
       videoEl: this.dom.camVideo,
       overlayCanvas: this.dom.camOverlay,
-      onToss: ({ normX, normY, vx, forceNorm }) => {
+      onToss: ({ normX, normY, forceNorm }) => {
         if (this.activeInputMode !== 'camera') return;
         const colorId = this._ensureHeldColor();
         const w = this.engine.width;
         const h = this.engine.height;
-        // 镜头横向 [0.08, 0.92] 映射满全画幅宽度，轻抬手落下方、快上抛直达顶部
-        const aimX = Math.max(0, Math.min(1, (normX - 0.08) / 0.84 + (vx || 0) * 0.14));
+        // 下端 1/5 起抛线以上整块 80% 指挥区 1:1 精准映射到全画布坐标（最高点即落点）
+        const aimX = Math.max(0, Math.min(1, (normX - 0.08) / 0.84));
         const { targetX, targetY, stampEnergy } = mapForceToCanvasTarget({
           width: w,
           height: h,
           aimX,
           forceNorm,
-          jitterX: (Math.random() - 0.5) * w * 0.04,
-          jitterY: (Math.random() - 0.5) * h * 0.04
+          jitterX: (Math.random() - 0.5) * w * 0.025,
+          jitterY: (Math.random() - 0.5) * h * 0.025
         });
-        const startX = Math.max(w * 0.1, Math.min(w * 0.9, normX * w));
-        const startY = Math.min(h * 0.94, Math.max(h * 0.62, normY * h));
+        const startX = Math.max(w * 0.1, Math.min(w * 0.9, targetX));
+        const startY = h * 0.95;
         this.engine.launchToss({
           colorId,
           startX,
@@ -5895,8 +6012,8 @@ class OvertossApp {
     if (this.dom.gestureIcon && this.dom.gestureTitle && this.dom.gestureSub) {
       if (isCamera) {
         this.dom.gestureIcon.textContent = '📷';
-        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 挥手或抛球冲过虚线';
-        this.dom.gestureSub.textContent = '可把小窗拖到屏幕任意角落，此时触屏甩抛已自动暂停';
+        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 越过底部虚线即开始追踪';
+        this.dom.gestureSub.textContent = '手或球抛到镜头多高就落画布多高（支持拖移小窗）';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
         this.dom.gestureTitle.textContent = '瞬发体感已启用 · ↖左甩 / ↑内扣居中 / ↗右甩';

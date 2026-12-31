@@ -159,23 +159,23 @@ class OvertossApp {
     this.cameraTracker = new CameraTracker({
       videoEl: this.dom.camVideo,
       overlayCanvas: this.dom.camOverlay,
-      onToss: ({ normX, normY, vx, forceNorm }) => {
+      onToss: ({ normX, normY, forceNorm }) => {
         if (this.activeInputMode !== 'camera') return;
         const colorId = this._ensureHeldColor();
         const w = this.engine.width;
         const h = this.engine.height;
-        // 镜头横向 [0.08, 0.92] 映射满全画幅宽度，轻抬手落下方、快上抛直达顶部
-        const aimX = Math.max(0, Math.min(1, (normX - 0.08) / 0.84 + (vx || 0) * 0.14));
+        // 下端 1/5 起抛线以上整块 80% 指挥区 1:1 精准映射到全画布坐标（最高点即落点）
+        const aimX = Math.max(0, Math.min(1, (normX - 0.08) / 0.84));
         const { targetX, targetY, stampEnergy } = mapForceToCanvasTarget({
           width: w,
           height: h,
           aimX,
           forceNorm,
-          jitterX: (Math.random() - 0.5) * w * 0.04,
-          jitterY: (Math.random() - 0.5) * h * 0.04
+          jitterX: (Math.random() - 0.5) * w * 0.025,
+          jitterY: (Math.random() - 0.5) * h * 0.025
         });
-        const startX = Math.max(w * 0.1, Math.min(w * 0.9, normX * w));
-        const startY = Math.min(h * 0.94, Math.max(h * 0.62, normY * h));
+        const startX = Math.max(w * 0.1, Math.min(w * 0.9, targetX));
+        const startY = h * 0.95;
         this.engine.launchToss({
           colorId,
           startX,
@@ -940,8 +940,8 @@ class OvertossApp {
     if (this.dom.gestureIcon && this.dom.gestureTitle && this.dom.gestureSub) {
       if (isCamera) {
         this.dom.gestureIcon.textContent = '📷';
-        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 挥手或抛球冲过虚线';
-        this.dom.gestureSub.textContent = '可把小窗拖到屏幕任意角落，此时触屏甩抛已自动暂停';
+        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 越过底部虚线即开始追踪';
+        this.dom.gestureSub.textContent = '手或球抛到镜头多高就落画布多高（支持拖移小窗）';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
         this.dom.gestureTitle.textContent = '瞬发体感已启用 · ↖左甩 / ↑内扣居中 / ↗右甩';
