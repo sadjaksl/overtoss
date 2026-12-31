@@ -85,10 +85,7 @@ class OvertossApp {
       camFlipBtn: document.getElementById('camFlipBtn'),
       camCloseBtn: document.getElementById('camCloseBtn'),
       camStopBtn: document.getElementById('camStopBtn'),
-      camMeterFill: document.getElementById('camMeterFill'),
-      camModeMotionBtn: document.getElementById('camModeMotionBtn'),
-      camModeColorBtn: document.getElementById('camModeColorBtn'),
-      camColorSwatch: document.getElementById('camColorSwatch'),
+      camFocusBtn: document.getElementById('camFocusBtn'),
       camStatusText: document.getElementById('camStatusText'),
 
       motionHud: document.getElementById('motionHud'),
@@ -159,20 +156,19 @@ class OvertossApp {
     this.cameraTracker = new CameraTracker({
       videoEl: this.dom.camVideo,
       overlayCanvas: this.dom.camOverlay,
-      onToss: ({ normX, normY, forceNorm }) => {
+      onToss: ({ aimX, forceNorm }) => {
         if (this.activeInputMode !== 'camera') return;
         const colorId = this._ensureHeldColor();
         const w = this.engine.width;
         const h = this.engine.height;
-        // 下端 1/5 起抛线以上整块 80% 指挥区 1:1 精准映射到全画布坐标（最高点即落点）
-        const aimX = Math.max(0, Math.min(1, (normX - 0.08) / 0.84));
+        // 按挥指/挥球方向与速度精准落点全画布
         const { targetX, targetY, stampEnergy } = mapForceToCanvasTarget({
           width: w,
           height: h,
           aimX,
           forceNorm,
-          jitterX: (Math.random() - 0.5) * w * 0.025,
-          jitterY: (Math.random() - 0.5) * h * 0.025
+          jitterX: (Math.random() - 0.5) * w * 0.03,
+          jitterY: (Math.random() - 0.5) * h * 0.03
         });
         const startX = Math.max(w * 0.1, Math.min(w * 0.9, targetX));
         const startY = h * 0.95;
@@ -191,9 +187,11 @@ class OvertossApp {
         this.dom.camStatusText.textContent = msg;
         if (isErr) this.showToast(msg, 3200);
       },
-      onActivity: (ratio) => {
-        if (this.dom.camMeterFill) {
-          this.dom.camMeterFill.style.width = `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`;
+      onFocusChange: (focused) => {
+        this.dom.cameraHud.classList.toggle('is-focused', Boolean(focused));
+        if (this.dom.camFocusBtn) {
+          this.dom.camFocusBtn.classList.toggle('is-locked', Boolean(focused));
+          this.dom.camFocusBtn.textContent = focused ? '🎯 重新聚焦' : '🎯 聚焦锁定目标';
         }
       }
     });
@@ -318,10 +316,6 @@ class OvertossApp {
 
     if (this.heldColorId) {
       this.cameraTracker.syncKendamaColor(this.heldColorId);
-      const k = KENDAMA_MAP[this.heldColorId];
-      if (k && this.dom.camColorSwatch) {
-        this.dom.camColorSwatch.style.background = k.hex;
-      }
     }
   }
 
@@ -501,28 +495,44 @@ class OvertossApp {
         // 状态提示已在 tracker 回调处理
       }
     });
-    this.dom.camModeMotionBtn.addEventListener('click', () => {
-      this.cameraTracker.setMode('motion');
-      this.dom.camModeMotionBtn.classList.add('is-active');
-      this.dom.camModeColorBtn.classList.remove('is-active');
+    this.dom.cameraHud.querySelectorAll('.cam-target-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.target;
+        this.cameraTracker.setTargetType(target);
+        this.dom.cameraHud.querySelectorAll('.cam-target-btn').forEach((b) => {
+          b.classList.toggle('is-active', b === btn);
+        });
+        // 切换目标形态时如果之前已锁定其他形态，温和退回对焦圈方便 1 秒重锁
+        if (this.cameraTracker.isFocused) {
+          this.cameraTracker.resetFocus();
+        }
+      });
     });
-    this.dom.camModeColorBtn.addEventListener('click', () => {
-      this.cameraTracker.setMode('color');
-      this.dom.camModeColorBtn.classList.add('is-active');
-      this.dom.camModeMotionBtn.classList.remove('is-active');
-    });
+
+    if (this.dom.camFocusBtn) {
+      this.dom.camFocusBtn.addEventListener('click', () => {
+        if (this.cameraTracker.isFocused) {
+          this.cameraTracker.resetFocus();
+          this.showToast('已重置对焦框，请对准指尖/拳头/球体重新聚焦', 1800);
+        } else {
+          const hex = this.cameraTracker.focusAt(0.5, 0.48);
+          if (hex) {
+            this.showToast('聚焦成功！镜头已精简为纯虚线与焦点，挥动即可落印', 2000);
+          }
+        }
+      });
+    }
+
     this.dom.camPreviewWrap.addEventListener('click', (e) => {
-      // 迷你小窗形态下由拖拽手势负责「轻点展开」，此处仅在展开状态下点击画面取球色
+      // 迷你小窗形态下由拖拽手势负责「轻点展开」，展开态点击画面可直接聚焦该位置目标
       if (this.cameraHudMini) return;
       if (e.target.closest('button')) return;
       const rect = this.dom.camPreviewWrap.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width;
       const ny = (e.clientY - rect.top) / rect.height;
-      const sampledHex = this.cameraTracker.sampleColorAt(nx, ny);
-      if (sampledHex) {
-        this.dom.camColorSwatch.style.background = sampledHex;
-        this.dom.camModeColorBtn.classList.add('is-active');
-        this.dom.camModeMotionBtn.classList.remove('is-active');
+      const locked = this.cameraTracker.focusAt(nx, ny);
+      if (locked) {
+        this.showToast('已聚焦该目标点，越过底部虚线挥动即可抛印', 1800);
       }
     });
     this._bindCameraPipDrag();
@@ -940,8 +950,8 @@ class OvertossApp {
     if (this.dom.gestureIcon && this.dom.gestureTitle && this.dom.gestureSub) {
       if (isCamera) {
         this.dom.gestureIcon.textContent = '📷';
-        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 越过底部虚线即开始追踪';
-        this.dom.gestureSub.textContent = '手或球抛到镜头多高就落画布多高（支持拖移小窗）';
+        this.dom.gestureTitle.textContent = '摄像头追球已启用 · 先聚焦指尖、拳头或球体';
+        this.dom.gestureSub.textContent = '聚焦后越过底部虚线，按挥动方向与速度决定画布落点';
       } else if (isMotion) {
         this.dom.gestureIcon.textContent = '📱';
         this.dom.gestureTitle.textContent = '瞬发体感已启用 · ↖左甩 / ↑内扣居中 / ↗右甩';

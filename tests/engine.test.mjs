@@ -12,7 +12,11 @@ import {
 } from '../src/js/palette.js';
 import { OvertossEngine, mapForceToCanvasTarget, mapPlanarFlickToGridTarget } from '../src/js/engine.js';
 import { ArchiveStore } from '../src/js/archive.js';
-import { evaluateCameraApex, LAUNCH_LINE_Y, mapApexYToForceNorm } from '../src/js/inputs/cameraTracker.js';
+import {
+  computeCameraFlickTarget,
+  evaluateCameraFlick,
+  LAUNCH_LINE_Y
+} from '../src/js/inputs/cameraTracker.js';
 import {
   SENSITIVITY_THRESHOLDS,
   normalizeMotionForce,
@@ -160,63 +164,72 @@ test('单文件打包产物零外链且内联脚本通过语法检查', () => {
   assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: path.basename(outputFile) }));
 });
 
-test('摄像头下端 1/5 起抛线（80%）与最高点（Apex）1:1 触发判定准确且遵守冷却', () => {
+test('摄像头聚焦后按「挥指方向 + 速度」精准判定全画布落点并遵守冷却', () => {
   assert.equal(LAUNCH_LINE_Y, 0.80);
 
-  // 1. 刚越过 80% 底线到达 0.72 即回落 -> 触发 apex-turn 且 forceNorm 很低（落画布底部）
-  const lowApex = evaluateCameraApex({
-    flight: { startAt: 1000, apexX: 0.25, apexY: 0.72, apexAt: 1080 },
-    currY: 0.76,
-    vy: 0.22,
-    now: 1120,
+  // 1. 从画面中下部轻轻向左上挥指（低速 + 低顶点）-> 落画布左下方
+  const gentleLeft = evaluateCameraFlick({
+    flick: {
+      startAt: 1000,
+      startX: 0.48,
+      startY: 0.82,
+      apexX: 0.36,
+      apexY: 0.70,
+      peakVx: -0.45,
+      peakVy: -0.35,
+      peakSpeed: 0.56,
+      peakAt: 1045
+    },
+    currY: 0.74,
+    vy: 0.16,
+    now: 1110,
     cooldownPassed: true
   });
-  assert.equal(lowApex.fired, true);
-  assert.equal(lowApex.reason, 'apex-turn');
-  assert.ok(lowApex.forceNorm < 0.15, `Low apex should produce low forceNorm, got ${lowApex.forceNorm}`);
+  assert.equal(gentleLeft.fired, true);
+  assert.ok(gentleLeft.aimX < 0.34, `Leftward flick should aim left, got aimX=${gentleLeft.aimX}`);
+  assert.ok(gentleLeft.forceNorm < 0.22, `Slow gentle flick should land near bottom, got forceNorm=${gentleLeft.forceNorm}`);
 
-  // 2. 抛到镜头正中（0.43）后悬停 180ms -> 触发 apex-hover 且 forceNorm ≈ 0.50（落画布中央）
-  const midApex = evaluateCameraApex({
-    flight: { startAt: 2000, apexX: 0.5, apexY: 0.43, apexAt: 2120 },
-    currY: 0.43,
-    vy: 0.0,
-    now: 2300,
+  // 2. 向右上高速有力挥指 -> 落画布右上方
+  const fastRight = evaluateCameraFlick({
+    flick: {
+      startAt: 2000,
+      startX: 0.52,
+      startY: 0.82,
+      apexX: 0.74,
+      apexY: 0.14,
+      peakVx: 2.2,
+      peakVy: -2.1,
+      peakSpeed: 3.04,
+      peakAt: 2060
+    },
+    currY: 0.14,
+    vy: -0.3,
+    now: 2140,
     cooldownPassed: true
   });
-  assert.equal(midApex.fired, true);
-  assert.equal(midApex.reason, 'apex-hover');
-  assert.ok(midApex.forceNorm > 0.45 && midApex.forceNorm < 0.55, `Mid apex forceNorm=${midApex.forceNorm}`);
+  assert.equal(fastRight.fired, true);
+  assert.ok(fastRight.aimX > 0.70, `Rightward flick should aim right, got aimX=${fastRight.aimX}`);
+  assert.ok(fastRight.forceNorm > 0.88, `Fast upward flick should land near top, got forceNorm=${fastRight.forceNorm}`);
 
-  // 3. 抛到镜头顶部（0.08）-> 立即触发 top-edge 且 forceNorm = 1.0（直达画布最上方）
-  const topApex = evaluateCameraApex({
-    flight: { startAt: 3000, apexX: 0.8, apexY: 0.08, apexAt: 3110 },
-    currY: 0.08,
-    vy: -0.9,
-    now: 3110,
-    cooldownPassed: true
-  });
-  assert.equal(topApex.fired, true);
-  assert.equal(topApex.reason, 'top-edge');
-  assert.equal(topApex.forceNorm, 1);
-
-  // 4. 冷却期内禁止重复触发，且还在继续向上爬升中途（未回落未悬停未触顶）不提前发射
-  const blocked = evaluateCameraApex({
-    flight: { startAt: 4000, apexX: 0.5, apexY: 0.5, apexAt: 4080 },
-    currY: 0.55,
-    vy: 0.3,
-    now: 4120,
+  // 3. 冷却期内屏蔽触发
+  const blocked = evaluateCameraFlick({
+    flick: {
+      startAt: 3000,
+      startX: 0.5,
+      startY: 0.82,
+      apexX: 0.5,
+      apexY: 0.40,
+      peakVx: 0,
+      peakVy: -1.4,
+      peakSpeed: 1.4,
+      peakAt: 3050
+    },
+    currY: 0.46,
+    vy: 0.25,
+    now: 3120,
     cooldownPassed: false
   });
   assert.equal(blocked.fired, false);
-
-  const stillClimbing = evaluateCameraApex({
-    flight: { startAt: 5000, apexX: 0.5, apexY: 0.55, apexAt: 5060 },
-    currY: 0.55,
-    vy: -0.65,
-    now: 5060,
-    cooldownPassed: true
-  });
-  assert.equal(stillClimbing.fired, false);
 });
 
 test('瞬发平面甩抛 1~9 九宫格全区域落点与摄像头速度全高映射精准', () => {
@@ -258,14 +271,16 @@ test('瞬发平面甩抛 1~9 九宫格全区域落点与摄像头速度全高映
   assert.ok(leftDir < -0.5);
   assert.equal(mirrored, -leftDir);
 
-  // 3. 摄像头 80% 底线以上最高点 1:1 映射：低顶点 -> 画布底部；中顶点 -> 画布中央；高顶点 -> 画布顶部
-  const camLowTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.2, forceNorm: mapApexYToForceNorm(0.74) });
-  const camMidTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.5, forceNorm: mapApexYToForceNorm(0.43) });
-  const camTopTarget = mapForceToCanvasTarget({ width: W, height: H, aimX: 0.8, forceNorm: mapApexYToForceNorm(0.10) });
-  assert.ok(camLowTarget.targetY > H * 0.78, `Camera low apex should land near bottom, got y=${camLowTarget.targetY}`);
-  assert.ok(camMidTarget.targetY > H * 0.42 && camMidTarget.targetY < H * 0.58, `Camera mid apex y=${camMidTarget.targetY}`);
-  assert.ok(camTopTarget.targetY < H * 0.18, `Camera high apex should land near top, got y=${camTopTarget.targetY}`);
-  assert.ok(camLowTarget.targetX < W * 0.30 && camTopTarget.targetX > W * 0.70);
+  // 3. 摄像头挥指方向（左/中/右）+ 速度（慢/中/快）映射到画布全区域
+  const camLowLeft = computeCameraFlickTarget({ flickVx: -0.42, flickVy: -0.32, peakSpeed: 0.52, startX: 0.45, apexY: 0.72 });
+  const camMidCenter = computeCameraFlickTarget({ flickVx: 0.02, flickVy: -1.60, peakSpeed: 1.60, startX: 0.50, apexY: 0.44 });
+  const camTopRight = computeCameraFlickTarget({ flickVx: 2.1, flickVy: -2.0, peakSpeed: 2.95, startX: 0.55, apexY: 0.12 });
+  const tLowLeft = mapForceToCanvasTarget({ width: W, height: H, aimX: camLowLeft.aimX, forceNorm: camLowLeft.forceNorm });
+  const tMidCenter = mapForceToCanvasTarget({ width: W, height: H, aimX: camMidCenter.aimX, forceNorm: camMidCenter.forceNorm });
+  const tTopRight = mapForceToCanvasTarget({ width: W, height: H, aimX: camTopRight.aimX, forceNorm: camTopRight.forceNorm });
+  assert.ok(tLowLeft.targetX < W * 0.36 && tLowLeft.targetY > H * 0.74, `Low-left flick landed at (${tLowLeft.targetX}, ${tLowLeft.targetY})`);
+  assert.ok(tMidCenter.targetX > W * 0.40 && tMidCenter.targetX < W * 0.60 && tMidCenter.targetY > H * 0.40 && tMidCenter.targetY < H * 0.60);
+  assert.ok(tTopRight.targetX > W * 0.68 && tTopRight.targetY < H * 0.20, `Top-right flick landed at (${tTopRight.targetX}, ${tTopRight.targetY})`);
 });
 
 test('瞬发体感首半波积分免疫急停回刹反向力，且防回手冷却生效', async () => {

@@ -607,6 +607,32 @@ button {
   background: rgba(232, 92, 82, 0.20);
 }
 
+.hud-focus-btn {
+  width: 100%;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--accent-navy);
+  transition: transform 0.14s ease, background-color 0.15s ease;
+}
+
+.hud-focus-btn:active {
+  transform: scale(0.97);
+}
+
+.hud-focus-btn.is-locked {
+  background: rgba(51, 60, 77, 0.10);
+  color: var(--ink-primary);
+  border: 1px solid rgba(51, 60, 77, 0.22);
+}
+
+/* 聚焦锁定后彻底隐藏镜头内文字提示，只保留画面、虚线与聚焦点 */
+.camera-hud.is-focused .cam-tap-tip {
+  display: none;
+}
+
 .hud-header {
   display: flex;
   align-items: center;

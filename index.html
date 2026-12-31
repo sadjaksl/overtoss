@@ -188,27 +188,23 @@
       </div>
     </div>
 
-    <div id="camPreviewWrap" class="cam-preview-wrap" title="展开时点画面取色 · 小窗时按住拖动或轻点展开">
+    <div id="camPreviewWrap" class="cam-preview-wrap" title="点画面直接聚焦目标 · 小窗时按住拖动或轻点展开">
       <video id="camVideo" autoplay playsinline muted></video>
       <canvas id="camOverlay" width="260" height="195"></canvas>
-      <span id="camTapTip" class="cam-tap-tip">底部 1/5 为起抛线 · 点画面可锁定球色</span>
-      <!-- 迷你小窗专属浮层按钮 -->
+      <!-- 仅在未聚焦准备态显示极简提示，聚焦后自动隐藏让镜头只剩虚线和焦点 -->
+      <span id="camTapTip" class="cam-tap-tip">对准圆圈点聚焦 · 或直接点目标</span>
+      <!-- 迷你小窗专属浮层关闭钮 -->
       <button id="camMiniHideBtn" class="pip-mini-close" type="button" aria-label="隐藏小窗">×</button>
-      <span class="pip-mini-pill">拖动移位 · 轻点展开</span>
     </div>
 
     <div class="cam-controls-body">
-      <div class="motion-meter-track">
-        <div id="camMeterFill" class="motion-meter-fill"></div>
-      </div>
       <div class="hud-mode-row">
-        <button id="camModeMotionBtn" class="hud-seg-btn is-active" type="button">👋 挥手/追动态</button>
-        <button id="camModeColorBtn" class="hud-seg-btn" type="button">
-          <span id="camColorSwatch" class="tiny-dot"></span>
-          点球追色
-        </button>
+        <button class="hud-seg-btn cam-target-btn is-active" data-target="fingertip" type="button">☝️ 指尖</button>
+        <button class="hud-seg-btn cam-target-btn" data-target="fist" type="button">✊ 拳头</button>
+        <button class="hud-seg-btn cam-target-btn" data-target="ball" type="button">🔴 球体</button>
       </div>
-      <p id="camStatusText" class="hud-note">按住顶部可自由拖动，点「小窗」缩成角落贴边小框</p>
+      <button id="camFocusBtn" class="hud-focus-btn" type="button">🎯 聚焦锁定目标</button>
+      <p id="camStatusText" class="hud-note">伸出食指比「一」对准圆圈，点聚焦或直接点指尖</p>
       <button id="camStopBtn" class="hud-stop-btn" type="button">关闭摄像头 · 切回触屏</button>
     </div>
   </aside>
